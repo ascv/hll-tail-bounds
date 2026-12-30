@@ -1,0 +1,40 @@
+1. Lemma 8: identities for one register in the Poisson model
+  ok   closed forms agree with the series  max rel. error 8.73e-35
+  ok   mean, variance and lower bound of U from the joint law  max rel. error 6.7e-16
+  ok   centre: |n-tilde / n - 1| <= 1e-5  max 9.88e-6
+2. Lemma 7: Poisson windows
+  ok   P(N = n) >= 1 / (e sqrt n)  min ratio 1.0000
+  ok   P(N >= n) >= 1/2 and P(N <= n) >= 1/2  min 0.5001
+  ok   windows of width ceil(2 sqrt n) - 1 have mass >= 3/10  min 0.4773
+3. Theorems 4 and 5 against exact probabilities (tiny sketches)
+  ok   overestimation bound >= exact probability (bounds are trivial at this size)  max excess 0.0e+00
+  ok   underestimation bound >= exact probability  max excess 0.0e+00, 15 bounds below 1
+  ok   m = 2, step (i): P_n(A) pi <= P(B) in the Poisson model  max excess -3.3e-16
+  ok   m = 2, step (ii): P(B) <= exp(-rate), a non-trivial bound  max excess -3.4e-01, 43 cases with P(B) > 0
+4. Proof of Theorem 4: Bennett's bound for the tilted summand
+  ok   ln E exp(-s(U - T)) <= (v / b^2)(e^{sb} - 1 - sb)  max excess -4.5e-13
+5. Lemma 10: uniform constants
+  ok   lam >= 8: beta_E^2 <= 1.0798  1.0797282
+  ok   H_1(8) <= 1.81e-6, H_2(8) <= 2.89e-5
+  ok   H_2(lam) <= 4.0001 lam^2 exp(-2 lam) at lam = 8
+  ok   kappa_f <= 1 + F_2 / F_1 <= 2.000101
+  ok   lam >= 5: kappa_E <= 1 + H_2(5) / (5 F_1) <= 1.00063  1.0006295
+  ok   lam <= 0.15: beta_f^2 <= 1.08 (crude bound)  1.04021
+  ok   grid: beta_f^2 in [0.499, 1.08], kappa_f in [0.999, 2.0002]  beta_f^2 in [0.4999, 1.0796], kappa_f in [0.9999, 2.0001]
+  ok   interval arithmetic encloses 70-digit reference values at test points
+  ok   rigorous enclosure on [0.15, 8] (3979 intervals): beta_f^2 <= 0.9631  sup of upper endpoints, rounded up, 0.96308
+  ok   rigorous enclosure on [5, 8] (9401 intervals): beta_E^2 <= 1.0817  sup of upper endpoints, rounded up, 1.08163
+6. Corollary 4: constants for n >= 8m
+  ok   rho = phi(1/16) / (1/16) <= 0.062989  0.06298829615
+  ok   beta_4^2 <= 1.0851  max 1.08442
+  ok   kappa_4 <= 3.145  max 3.1424
+  ok   0 <= delta <= 2.35e-4  max 2.33e-04
+  ok   P(Y'' >= u) <= exp(-u)
+  ok   both exponents >= (eps - b)^2 / (2.2 (1 + 1.45 eps)^2)
+  ok   ln 16 + 1 <= 3.78, and (8 - 3.78) / 16 >= 0.2637 exceeds the main exponent
+  ok   2 (1 + e)(1.083 (1 + e) + 0.334 e) = 2.166 + 5 e + 2.834 e^2 <= 2.2 (1 + 1.45 e)^2
+7. Proposition 1: capped registers
+  ok   0 <= tau(1 - y) <= y / 3
+  ok   |D_q - D| <= C_{q+1} 2^-(q+1)  max ratio 1.0000
+
+All checks passed.

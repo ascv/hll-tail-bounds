@@ -1,0 +1,2969 @@
+% Draft for arXiv (math.PR, cross-list cs.DS). Built with: latexmk -pdf paper.tex
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx,booktabs,xcolor}
+\usepackage{microtype}
+\usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+% Notes that must be resolved before submission.
+\graphicspath{{../figures/}}
+
+\title{Explicit tail bounds for HyperLogLog}
+\author{Joshua Andersen}
+\date{29 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+HyperLogLog estimates the number $n$ of distinct items in a stream using
+$m$ small registers. Its familiar relative standard error is about
+$1.04/\sqrt m$, but a standard error alone says little about the
+probability of a large estimation error. We establish explicit,
+non-asymptotic deviation inequalities for two HyperLogLog estimators
+under an ideal hash model.
+
+For the raw estimator $E$ of Flajolet, Fusy, Gandouet and Meunier we
+obtain Bernstein-type bounds, valid for all $n$ and $m$, in terms of the
+exact first two moments of one register. At large loads $n/m$ the
+quadratic term of the exponent agrees, up to a small periodic
+fluctuation, with the rate suggested by the classical variance
+calculation for large $m$. With the usual normalising constants, for $m = 2^p \ge 64$ registers,
+$n \ge 5m$ and $b = 1.08/m + 3\cdot10^{-4}$, we obtain the closed form
+\[\mathbb{P}\bigl(|E - n| \ge \varepsilon n\bigr) \le 2\exp\Bigl(-\frac{m\,(\varepsilon-b)^2}{2.2\,(1+1.2\,\varepsilon)^2}\Bigr)
+\qquad (b \le \varepsilon < 1).\]
+The proof uses negative association of the registers and the fact that
+the quantity $2^{-M}$ computed from a register value $M$, multiplied by
+$n/m$, is stochastically dominated by an exponential variable.
+
+Ertl's improved estimator $\hat E$ adds to the denominator of $E$ a
+correction computed from the number of empty registers, which
+compensates the bias of $E$ when $n$ is not large compared with $m$. For $\hat E$ we
+prove an explicit bound on the probability of overestimation valid for
+all $n$ and $m$, a bound on underestimation valid for all $n$ and $m$
+that is evaluated numerically, and for $n \ge 8m$ the closed form
+\[\mathbb{P}\bigl(|\hat E - n| \ge \varepsilon n\bigr) \le 5\exp\Bigl(-\frac{m\,(\varepsilon-b)^2}{2.2\,(1+1.45\,\varepsilon)^2}\Bigr)
+\qquad (b = 2.5\cdot10^{-4} \le \varepsilon < 1),\]
+with no restriction on $m$. The registers are dependent because the
+number of items is fixed. We make them independent by letting the number
+of items be a Poisson variable, and return to a fixed number by
+conditioning. Before conditioning we subtract from the statistic its
+linear regression on the number of items, which removes the part of the
+variance that is due to the linear dependence on that number. The resulting variance
+constant depends on the load, from
+about $1/2$ at small loads to about $3\ln 2 - 1$ at large loads. In
+simulations with $m = 1024$ it is within about $1\%$ of
+$m\operatorname{Var}(\hat E)/n^2$ for $n/m$ between $0.1$ and $1000$.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The problem}
+
+Counting the distinct items in a large data stream exactly requires
+memory proportional to the number of distinct items. Probabilistic counting, which goes back to
+Flajolet and Martin~\cite{FM85}, replaces the exact count by an estimate
+computed from a small summary of the stream, a \emph{sketch}. The
+HyperLogLog sketch of Flajolet, Fusy, Gandouet and
+Meunier~\cite{FFGM07}, which refines the LogLog sketch of Durand and
+Flajolet~\cite{DF03}, is the one most widely used: it is small, it can be
+updated in constant time, and the sketches of two streams can be merged
+into the sketch of their union~\cite{DF03}.
+
+The sketch works as follows. A hash function sends each item to one of
+$m$ \emph{registers} and, independently, to a \emph{rank}: a positive
+integer that equals $k$ with probability $2^{-k}$. Each register keeps the
+largest rank it has seen, and an empty register holds $0$. A register
+that receives many items typically holds a large rank, so the registers
+$M_1,\dots,M_m$ carry information about the number $n$ of distinct
+items, and repeated items change nothing. More precisely, write
+$\lambda = n/m$ for the average number of distinct items per register,
+which we call the \emph{load}. At large loads the rank held by a register
+is typically close to $\log_2\lambda$, so $2^{-M_j}$ is of order
+$1/\lambda$. This motivates the original estimator, which is
+$\alpha_m m$ times the harmonic mean of $2^{M_1},\dots,2^{M_m}$ for a
+normalising constant $\alpha_m$:
+\[E = \frac{\alpha_m\, m^2}{\sum_{j=1}^m 2^{-M_j}}.\]
+Flajolet et al.\ analysed $E$ as $n \to \infty$, with $\alpha_m$ given
+exactly by an integral (implementations use rounded values). They proved
+two things, both for $m \ge 16$. First, $E$ is asymptotically almost
+unbiased: its relative bias is an oscillating function of $n$ of
+amplitude below $5\cdot10^{-5}$. Second, its relative standard error is a
+constant multiple of $1/\sqrt m$, up to an oscillation of amplitude below
+$5\cdot10^{-4}$, and the constant tends to
+$\sqrt{3\ln 2 - 1} \approx 1.04$ as $m$ grows. They also remarked that
+the estimate is expected to be approximately Gaussian.
+
+A user of the sketch wants more than a standard error. For example, how
+many registers suffice to estimate the cardinality to within $5\%$ with
+probability at least $99\%$? What is needed is a statement of the form
+\[\mathbb{P}\bigl(|E - n| \ge \varepsilon n\bigr) \le \delta,\]
+with an explicit relation between the number of registers $m$, the
+relative error $\varepsilon$ and the failure probability $\delta$.
+
+Two heuristics are available. Write $\beta_\infty^2 = 3\ln 2 - 1 \approx 1.08$
+for the asymptotic variance constant above. Chebyshev's inequality
+suggests $\delta \approx \beta_\infty^2/(m\varepsilon^2)$, which decays
+only polynomially. The Gaussian heuristic suggests
+$\delta \approx 2\exp(-m\varepsilon^2/(2\beta_\infty^2))$, but we know of
+no limit theorem proved for this estimator in the model with $n$ items,
+and a limit theorem would by itself give no explicit guarantee for
+finite $m$.
+
+Other algorithms for the same problem come with
+proved $(\varepsilon,\delta)$ guarantees. These are obtained by taking a
+median of independent copies~\cite{KNW10}, by more economical forms of
+this amplification~\cite{B18,K23}, or by a direct Chernoff argument for a
+sampling scheme~\cite{CVM22}; HyperLogLog does none of these. Apart from
+a union bound far in the lower tail, inside a privacy
+analysis~\cite{DTT22}, the first explicit deviation inequalities for
+HyperLogLog that we know of are due to Gerin~\cite{G26}. They are valid for large deviations only: errors above
+roughly $28\%$ for underestimation and $44\%$ for overestimation.
+
+\subsection{Results}
+
+Under the assumption that the hash values are uniform and independent,
+we prove explicit tail bounds that cover all deviations $\varepsilon$,
+for two estimators. The exponents are quadratic in $\varepsilon$ for
+small deviations. For the raw estimator at large loads the quadratic
+term is the one that the classical variance calculation suggests for
+large $m$; for Ertl's estimator, the variance constant in the quadratic
+term of the overestimation bound with full adjustment
+(Theorem~\ref{the:4} with $t = 1$) agrees to about $1\%$ with the
+simulated $m\operatorname{Var}(\hat E)/n^2$ for $m = 1024$ at the loads
+tested, from $0.1$ to $1000$. Table~\ref{tab:summary} lists the results.
+
+\paragraph{The raw estimator.} Theorem~\ref{the:2} bounds both tails of
+$E$ about a deterministic \emph{centre} $\tilde n$, for every $n$, $m$ and
+$\varepsilon$. The centre is the value that $E$ takes when its
+denominator is replaced by its mean. The bounds are expressed through
+the exact mean and variance of the \emph{register weight} $2^{-M_j}$.
+For small $\varepsilon$ the exponent is $m\varepsilon^2/(2\beta^2)$,
+where the \emph{variance constant} $\beta^2$ is the variance of this
+weight divided by the square of its mean. When $n/m$ is large, $\beta^2$ is within a
+relative $3\cdot10^{-4}$ of $3\ln2 - 1$, the variance constant in the analysis of
+Flajolet et al.~\cite{FFGM07}, so this is the Gaussian rate. In the range
+$n \ge 5m$ (HyperLogLog++ corrects the bias of the raw estimate only
+when that estimate is at most $5m$~\cite{HNH13}), all constants can
+be made explicit and $\tilde n$ can be replaced by $n$;
+Corollary~\ref{cor:2} is the resulting closed form, displayed in the
+abstract; the number $b$ in it covers the distance between $\tilde n$
+and $n$. For example, with $m = 4096$ registers the probability
+of an error above $5\%$ is at most $0.035$, and $m = 8192$ registers
+suffice for $5\%$ accuracy with probability $99\%$
+(Figure~\ref{fig:needed}).
+
+\paragraph{Ertl's estimator.} Practical implementations do not use $E$
+alone, because it is biased when $n$ is not large compared with $m$. The
+original algorithm switches for small $n$ to a different estimator,
+linear counting, which uses only the number of empty registers; later implementations use empirical bias tables~\cite{HNH13}. Ertl~\cite{E17} found a single formula that needs no
+switching,
+\[\hat E = \frac{\alpha_\infty\, m^2}{\sum_{j} 2^{-M_j} + m\,\varphi(C_0/m)},\]
+where $C_0$ is the number of empty registers, $\varphi$ is an explicit
+convex function and $\alpha_\infty = 1/(2\ln 2)$. Our general bounds for
+this estimator are centred at a deterministic quantity $n^\ast$ with
+$|n^\ast/n - 1| \le 10^{-5}$ at every load. We prove:
+\begin{itemize}
+\item a bound for overestimation that is sub-Gaussian in $m$ and valid
+for \emph{every} $n \ge 1$ and $m \ge 1$ (Theorem~\ref{the:4},
+Corollary~\ref{cor:3}). Its variance constant, which we denote by
+$\beta_f^2$, is at most $1.08$;
+\item a bound for underestimation that also holds for all $n$ and $m$
+(Theorem~\ref{the:5}). It contains parameters to be chosen and is
+evaluated numerically. For $n \ge 8m$ it reduces to a closed form
+(Corollary~\ref{cor:4}) whose exponent is
+$m\eta^2/(2(1.0851 + 3.145\,\eta))$ with
+$\eta \approx \varepsilon/(1-\varepsilon)$: quadratic for small
+deviations and linear for large ones. A bound $Ce^{-cm\varepsilon^2}$
+with absolute constants, valid for all $n$, is impossible here, because
+for small $n$ the lower tail is not sub-Gaussian in $m$
+(Remark~\ref{rem:poisson});
+\item a two-sided closed form for $n \ge 8m$ (Corollary~\ref{cor:5}),
+\[\mathbb{P}\bigl(|\hat E - n| \ge \varepsilon n\bigr) \le 5\exp\Bigl(-\frac{m\,(\varepsilon-b)^2}{2.2\,(1+1.45\,\varepsilon)^2}\Bigr)
+\qquad (b = 2.5\cdot10^{-4} \le \varepsilon < 1),\]
+in which $b$ covers the distance between $n^\ast$ and $n$, no constant
+depends on $m$, and $m$ need not be a power of two.
+\end{itemize}
+The constant $\beta_f^2$ is a function of the load $n/m$. It is about
+$1/2$ for $n \ll m$ and about $3\ln 2 - 1$ for $n \gg m$. With $m = 1024$
+registers it is within about $1\%$ of the simulated value of
+$m\operatorname{Var}(\hat E)/n^2$ for loads from $0.1$ to $1000$
+(Figure~\ref{fig:ertlvar}); for instance the simulated relative standard error at
+$n = 5m$ is about $0.94/\sqrt m$ and not $1.04/\sqrt m$. We do not prove
+that $\beta_f^2/m$ is the asymptotic variance of $\hat E/n^\ast$.
+
+\paragraph{Further results.} Theorem~\ref{the:3} is a bound of the same
+kind for linear counting; it follows from known facts and is included
+because its proof is reused. Proposition~\ref{pro:1} shows that the
+bounds for Ertl's estimator survive, with a negligible change of the
+thresholds, when the registers have a finite number of bits as in any
+implementation. Remark~\ref{rem:original} extends
+Corollary~\ref{cor:2} to the original algorithm, which switches between
+the raw estimator and linear counting.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{llllll}
+\toprule
+Result & Estimator & Tail & Range & Centre & Prefactor \\
+\midrule
+Theorem~\ref{the:2} & raw & each & all $n$, $m$ & $\tilde n$ & $1$ \\
+Corollary~\ref{cor:2} & raw & both & $n \ge 5m$, $m = 2^p \ge 64$ & $n$ & $2$ \\
+Theorem~\ref{the:3} & linear counting & each & all $n$, $m \ge 2$ & $n$ & $1$ \\
+\addlinespace
+Corollary~\ref{cor:3}(a) & Ertl & upper & all $n$, $m$ & $n^\ast$ & $e\sqrt n$ \\
+Corollary~\ref{cor:3}(b) & Ertl & upper & all $n$, $m$ & $n^\ast$ & $10/3$ \\
+Corollary~\ref{cor:3}(c) & Ertl & upper & $n \ge 5m$ & $n^\ast$ & $2$ \\
+Theorem~\ref{the:5} & Ertl & lower & all $n$, $m$ & $n^\ast$ & (numerical) \\
+Corollary~\ref{cor:4} & Ertl & lower & $n \ge 8m$ & $n^\ast$ & $2$ \\
+Corollary~\ref{cor:5} & Ertl & both & $n \ge 8m$ & $n$ & $5$ \\
+\bottomrule
+\end{tabular}
+\caption{The main bounds. ``Upper'' is overestimation and ``lower''
+underestimation. The \emph{centre} is the point about which deviations
+are measured: $n$ itself, or a deterministic quantity close to it
+($\tilde n$ for the raw estimator, $n^\ast$ for Ertl's, with
+$|n^\ast/n - 1| \le 10^{-5}$). The \emph{prefactor} is the factor in
+front of the exponential. All bounds except Theorem~\ref{the:5} are
+explicit formulas; Corollary~\ref{cor:3}(b) measures a
+deviation reduced by $2.01/\sqrt n$, and Corollary~\ref{cor:4} has a
+second, exponentially small term.}\label{tab:summary}
+\end{table}
+
+\subsection{Ideas of the proofs}
+
+Both estimators are reciprocals of statistics built from the registers,
+so we study the concentration of their denominators. This reverses the
+tails: overestimation of $n$ corresponds to a downward fluctuation of
+the denominator and underestimation to an upward one. The registers are
+not independent: there are exactly $n$ items, so a register
+that receives many items leaves fewer for the others. The two halves of the
+paper deal with this dependence in two different ways.
+
+\paragraph{Negative association (raw estimator).} The registers are
+\emph{negatively associated} (Lemma~\ref{lem:1}). For such variables the
+moment generating function of a sum of monotone functions is at most
+what it would be under independence, so every Chernoff-type argument for
+independent summands applies to $Z = \sum_j 2^{-M_j}$. Two more
+ingredients give the right constants. First, $2^{-M_j}$ lies in $[0,1]$
+but is typically of size $m/n$; rescaled by $n/m$ it is stochastically
+dominated by an exponential variable (Lemma~\ref{lem:3}), and this is
+why the bounds do not degrade as $n/m$ grows. Second, we use Bennett's
+and Bernstein's inequalities with the exact variance of the register
+weight, so that the quadratic term of the exponent retains this variance
+and not a cruder proxy.
+
+\paragraph{Constants, and the link between the two estimators.} The
+mean of the register weight is, up to small corrections,
+$\frac{1}{2\lambda}\sum_{k \ge 0} u_k e^{-u_k}$ with $u_k = \lambda 2^{-k}$.
+We call a sum of this kind over the scales $\lambda 2^{-k}$ a
+\emph{dyadic sum}. The same sum over \emph{all} integers $k$ is a
+periodic function of $\log_2\lambda$ that equals $1/\ln 2$ up to a
+relative $10^{-5}$; this is where the small numbers such as
+$3\cdot10^{-4}$ and $10^{-5}$ in our statements come from. The raw
+estimator lacks the terms with $k < 0$, which are negligible only when
+$\lambda$ is large: this is its bias at small loads. Ertl's correction,
+evaluated at the mean fraction $e^{-\lambda}$ of empty registers of the
+Poisson model, supplies exactly these terms, and that is why the corrected estimator needs no
+restriction on the load (Section~\ref{sec:constants} and the beginning
+of Section~\ref{sec:ertl}).
+
+\paragraph{Poisson model, conditioning and regression adjustment (Ertl's estimator).}
+Negative association bounds the moment generating function of $Z$ by
+that of a sum of $m$ \emph{independent} copies of one register weight.
+Independent registers are what one obtains when each register receives
+its own random number of items, so that the total number of items is
+random too. A sketch with more items has a smaller $Z$, so a random
+total adds a variance that the real sketch, with exactly $n$
+items, does not have. For the sum $Z$ the addition is negligible when
+$n \gg m$ and multiplies the variance by a large factor
+when $n \ll m$ (Figure~\ref{fig:na}). For the linearised denominator of Ertl's
+estimator the effect is larger: at small loads the variance that the
+regression adjustment removes is of order $m/n$ times the variance that
+remains (equation~\eqref{eq:betat}). Since Ertl's
+estimator is designed for all $n$, we need an argument that does not pay
+for this fluctuation.
+
+We work in a model in which the number of items $N$ is a Poisson
+variable, so that the registers are exactly independent, and we recover
+the model with $n$ items by conditioning on $N = n$
+(Lemma~\ref{lem:7}). The gain comes from one observation: on the event
+$\{N = n\}$ any multiple of $N - n$ can be added to a statistic without
+changing it. Adding the right multiple removes the part of the
+statistic that is explained by the fluctuation of $N$, and what remains
+has the variance constant $\beta_f^2$. The right multiple is minus the
+coefficient of the linear regression of the statistic on $N$, so we call
+this step the \emph{regression adjustment}. The price of conditioning on
+a single value of $N$ is a factor $1/\mathbb{P}(N = n) \le e\sqrt n$ in
+front of the bound, which we call the \emph{prefactor}. We do not know
+how to remove it, but we give two ways to trade it for a constant:
+conditioning on an interval of about $2\sqrt n$ values of $N$, which
+reduces the deviation by about $2/\sqrt n$; or, for $n \ge 5m$, giving up
+the adjustment.
+
+A second difficulty is that $\hat E$ is not a function of a sum:
+$\varphi(C_0/m)$ is convex in $C_0$. A tangent gives a linear lower bound
+for a convex function everywhere, and this handles overestimation. For
+underestimation we need a linear upper bound, a chord, which is valid
+only on an interval; the probability of leaving that interval accounts
+for two of the three terms of Theorem~\ref{the:5}.
+
+\subsection{Related work}
+
+\paragraph{Analyses of HyperLogLog.} Flajolet et al.~\cite{FFGM07}
+obtained the mean and variance of the estimate by Mellin transform
+techniques developed in earlier work on probabilistic
+counting~\cite{FM85,DF03}. Durand and Flajolet~\cite{DF03} remark that
+the LogLog estimate has ``exponentially decaying tails'' and that ``in
+principle, a full analysis would be feasible'', without carrying it out.
+
+Improved estimators for the same
+sketch include the bias-corrected HyperLogLog++ \cite{HNH13}, Ertl's
+improved and maximum-likelihood estimators~\cite{E17}, and the martingale
+or historic-inverse-probability estimators~\cite{C15,T14}; their analyses
+concern bias and variance. The information-theoretic limits of such
+sketches and estimators with smaller variance are studied
+in~\cite{PW21,WP23}, where the constant $3\ln 2 - 1$ also appears. Limit
+laws have been proved for some relatives of
+HyperLogLog~\cite{L10,HLMV12,JLS24} but, as Janson et al.~\cite{JLS24}
+remark, normality is usually presented as a reasonable hypothesis; we know of no limit theorem
+for HyperLogLog itself. Applications that need error control have
+therefore used the standard error together with inequalities of
+Chebyshev type, as in~\cite{BRV11}.
+
+\paragraph{Tail bounds for related statistics.} Besides~\cite{G26},
+explicit exponential bounds exist for neighbouring problems: Chernoff
+confidence intervals for the arithmetic mean of (refined) register
+values, with one or more independent hash functions~\cite{A21}; Chernoff bounds for the
+maximum-likelihood estimate from independent continuous
+maxima~\cite{CC12}; constant-probability guarantees for Gumbel-valued
+registers~\cite{LU22}; and a union bound for $\sum_j 2^{-M_j}$ far in the
+tail, inside a privacy analysis~\cite{DTT22}. For the continuous
+analogue of the sketch, in which each register keeps the minimum of
+uniform hash values~\cite{G09,CG06}, Gerin proves exponential deviation
+bounds as well~\cite[Proposition~11]{G26}. None of these gives an
+exponential tail bound at moderate deviations for the harmonic-mean
+estimator with the discrete registers of HyperLogLog. (The Gumbel-valued
+sketch of~\cite{LU22} also has a harmonic-mean estimator in which a
+single hash function distributes the items among the registers, but its
+registers are continuous and its guarantee holds with constant
+probability.) Remark~\ref{rem:related} compares our bounds with those
+of~\cite{G26} in detail.
+
+\paragraph{Negative dependence.} Negative association was studied
+systematically by Joag-Dev and Proschan~\cite{JP83}, who proved it for
+multinomial counts; Dubhashi and Ranjan~\cite{DR98} gave a simple proof
+for the occupancy numbers of balls in bins in general and noted that
+Chernoff bounds follow. This is the standard route to concentration for
+the number of empty cells, used for distinct counting
+in~\cite{KNW10}. For Bloom filters, the same bounds are applied
+in~\cite{PSN10} under a heuristic assumption of independence. Our bound
+for linear counting (Theorem~\ref{the:3}) is of this kind: it is
+included for completeness and follows from these established occupancy
+bounds. Linear counting itself was introduced in~\cite{ASW87} and analysed
+in~\cite{WVT90}. For the
+HyperLogLog registers, negative dependence is stated without proof
+in~\cite{KP22}, where a Chernoff bound is applied to the number of
+registers outside an interval, and mentioned informally in~\cite{HTC23}. We
+are not aware of a published statement or proof of Lemma~\ref{lem:1},
+negative association of the maximal ranks themselves. Negative
+association has also been formalised in a proof assistant~\cite{K25}.
+
+\paragraph{Hash functions.} All results here assume an ideal hash
+function. Remark~\ref{rem:hash} explains how the comparison theorems of
+Dahlgaard et al.~\cite{DKRT15} extend the bounds for the raw estimator
+to mixed tabulation hashing, a hash function that can be implemented,
+up to constants that those theorems do not specify.
+
+\subsection{Organisation and notation}
+
+The paper has two halves. Section~\ref{sec:model} states the results for the raw estimator and
+Sections~\ref{sec:na}--\ref{sec:lc} prove them; Section~\ref{sec:remarks1}
+discusses them. Section~\ref{sec:ertl} states the results for Ertl's
+estimator, Sections~\ref{sec:poisson}--\ref{sec:finite} prove them and
+Section~\ref{sec:remarks2} discusses them. Section~\ref{sec:numerics}
+reports numerical checks of the inequalities at selected parameters and
+comparisons with simulation. The proof of Lemma~\ref{lem:9} uses a computation in interval
+arithmetic, which gives rigorous bounds, to control two constants on two
+compact ranges of the load; all other arguments are analytic. A reader
+who wants only bounds to use needs Corollaries~\ref{cor:2}
+and~\ref{cor:5} and the text around them;
+Sections~\ref{sec:na}--\ref{sec:lc} and
+\ref{sec:poisson}--\ref{sec:finite} are proofs.
+
+Table~\ref{tab:notation} collects the principal notation. We write
+$\mathbf 1\{\cdot\}$ for indicators, $x_+ = \max(x, 0)$, and $\ln$ for the
+natural logarithm. A function is \emph{nondecreasing} if $x \le y$ implies
+$f(x) \le f(y)$.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lp{0.60\textwidth}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$n$, $m$, $\lambda = n/m$ & number of distinct items, number of registers, load \\
+$M_j$, $C_0$ & register $j$ (largest rank, $0$ if empty); number of empty registers \\
+$X_j = 2^{-M_j}$, $Z = \sum_j X_j$ & register weight; sum of the register weights \\
+$Y_j = \lambda X_j$ & rescaled weight; $\mu$, $\sigma^2$ its mean and variance \\
+$\beta^2$, $\kappa$ & variance constant $\sigma^2/\mu^2$ and scale constant of the rescaled weight (Section~\ref{sec:model}) \\
+$\alpha$, $\alpha_m$, $\alpha_\infty$ & normalising constant; its standard values; $1/(2\ln 2)$ \\
+$\varepsilon$, $b$ & relative deviation; allowance for the distance between the centre and $n$ \\
+$E$, $\hat E$, $L$ & raw estimator, Ertl's estimator, linear counting \\
+$\tilde n$, $n^\ast$ & centres of the bounds for $E$ and for $\hat E$ \\
+\addlinespace
+$u_k = \lambda 2^{-k}$ & dyadic scale, $k \in \mathbb{Z}$ \\
+$F_r$, $G_r$, $H_r$ & $\sum u_k^r e^{-u_k}$ over all $k$, over $k \ge 0$, over $k < 0$ \\
+$\omega_r(\lambda)$ & relative oscillation of $F_r$ (Lemma~\ref{lem:5}) \\
+\addlinespace
+$\varphi$, $D = Z + m\varphi(\hat x)$ & Ertl's correction function; denominator of $\hat E$ (Section~\ref{sec:ertl}) \\
+$\hat x = C_0/m$ & observed fraction of empty registers \\
+$p_0 = (1 - 1/m)^n$, $x_0 = e^{-\lambda}$ & probability that a register is empty, with $n$ items and in the Poisson model \\
+$\mathcal P_\lambda$, $N_j$, $N = \sum_j N_j$ & Poisson model; items in register $j$; total number of items (Section~\ref{sec:poisson}) \\
+$\mathbb{P}_n$ & probability in the model with exactly $n$ items \\
+$V$, $T = \mathbb{E}[V]$ & linearised summand: what one register contributes to $D$ when $\varphi$ is replaced by a tangent (Section~\ref{sec:adjusted}) \\
+$U_t$, $\theta^\ast$, $t$ & adjusted summand $V + t\theta^\ast(N_1 - \lambda)$; adjustment coefficient; adjustment fraction in $[0,1]$ \\
+$\beta_E^2$, $\beta_f^2$, $\kappa_E$, $\kappa_f$ & variance and scale constants for $\hat E$ without ($t = 0$) and with ($t = 1$) the regression adjustment \\
+$w$, $\pi^{\pm}_{n,w}$ & window width; $\mathbb{P}(n \le N \le n+w)$ and $\mathbb{P}(n-w \le N \le n)$ for $N$ Poisson with mean $n$ (Section~\ref{sec:windows}) \\
+\bottomrule
+\end{tabular}
+\caption{Principal notation. The quantities attached to the two
+estimators are defined in Sections~\ref{sec:model}
+and~\ref{sec:ertl}.}\label{tab:notation}
+\end{table}
+
+\section{The raw estimator: model and results}\label{sec:model}
+
+We first specify the ideal hash model and identify the statistic of one
+register on which the analysis depends. The general bounds are stated in
+terms of its first two moments; we then give numerical constants for the
+range of cardinalities in which the raw estimator is normally used.
+
+\subsection{The model}
+
+There are $n \ge 1$ distinct items and $m \ge 1$ registers. Item $i$ is
+assigned a register $J_i$, uniform on $\{1,\dots,m\}$, and a rank $R_i$ with
+\[\mathbb{P}(R_i = k) = 2^{-k} \qquad (k = 1, 2, \dots).\]
+All the $J_i$ and $R_i$ are independent. This is what an ideal hash
+function produces: in an implementation $J_i$ is read from the first bits
+of the hash value of the item and $R_i$ is the position of the first
+$1$ among the remaining bits. Register $j$ holds the largest rank among
+its items,
+\[M_j = \max\{R_i : J_i = j\}, \qquad\text{and } M_j = 0 \text{ if no item has } J_i = j.\]
+Only distinct items matter, since a repeated item has the same hash
+value. The \emph{weight} of register $j$ is $X_j = 2^{-M_j} \in (0, 1]$,
+and $Z = \sum_{j=1}^m X_j$. The raw estimator is
+\[E = \frac{\alpha\, m^2}{Z},\]
+where $\alpha > 0$ is a constant. Implementations use
+$\alpha_{16} = 0.673$, $\alpha_{32} = 0.697$, $\alpha_{64} = 0.709$ and
+$\alpha_m = 0.7213/(1 + 1.079/m)$ for $m \ge 128$; we call these the
+\emph{standard} constants~\cite{FFGM07}. Theorems~\ref{the:1}
+and~\ref{the:2} hold for any $\alpha$.
+
+\subsection{Moments and constants of one register}
+
+A register that receives about $\lambda = n/m$ items typically holds a
+rank near $\log_2\lambda$, so its weight $X_j$ is of size $1/\lambda$. The
+natural variable is therefore the rescaled weight
+\[Y_j = \lambda X_j, \qquad \lambda = \frac nm,\]
+which is of order one at large loads and is at most $\lambda$ in
+general. The registers are exchangeable,
+so the following quantities do not depend on $j$. The mean, the variance
+and the squared coefficient of variation of the rescaled weight are
+\[\mu = \mathbb{E}[Y_j], \qquad \sigma^2 = \operatorname{Var}(Y_j), \qquad
+\beta^2 = \frac{\sigma^2}{\mu^2}.\]
+To control the upper tail of $Y_j$ we also need two constants built
+from them,
+\[c = \max\Bigl(1,\ \frac{2e^{-\mu}}{\sigma^2} + \frac1{11}\Bigr), \qquad
+\kappa = \frac{c}{\mu}.\]
+The form of $c$ is dictated by the proof of Lemma~\ref{lem:4} and has no
+other significance; for $m \ge 64$ and $n \ge 5m$ it lies between $1$ and
+$1.872$. All five quantities can be evaluated from the series in
+Lemma~\ref{lem:2}; they are functions of $(n, m)$, and $\sigma^2 > 0$
+because $M_j$ is not constant. When the index does not matter we write
+$Y$ for a generic $Y_j$.
+
+The roles of these quantities are as follows. Since $\mathbb{E}[Z] = m\mu/\lambda$, the estimator
+concentrates around
+\[\tilde n = \frac{\alpha\, m^2}{\mathbb{E}[Z]} = \frac{\alpha}{\mu}\, n,\]
+which we call the \emph{centre}. It is obtained by replacing the random
+denominator $Z$ by its mean, and it need not equal $n$ or the mean of
+$E$: it equals $n$ when $\alpha = \mu$, and the standard constants are
+chosen so that this nearly holds for large $n/m$. Our analysis therefore
+has two parts. Theorems~\ref{the:1} and~\ref{the:2} bound fluctuations
+about $\tilde n$; Corollaries~\ref{cor:1} and~\ref{cor:2} then bound the
+deterministic distance between $\tilde n$ and $n$.
+
+The number $\beta^2$ is the \emph{variance constant} of the bounds: it
+determines the quadratic term of the exponent, which is
+$m\varepsilon^2/(2\beta^2)$. For large $n/m$ it is close to
+$3\ln 2 - 1 \approx 1.0794$, the variance constant in the analysis
+of~\cite{FFGM07}. Finally $c$ and the \emph{scale constant} $\kappa$
+measure the right tail of $Y_j$ (Lemma~\ref{lem:4}). For fixed $n$ and $m$ their
+contribution is of higher order as $\varepsilon \to 0$, and
+$\kappa \le 2.605$ for $m \ge 64$ and $n \ge 5m$; at small loads
+$\kappa$ is large (Figure~\ref{fig:constants}).
+
+\subsection{Results}
+
+The first theorem is about the sum $Z$ and the second translates it into
+a statement about the estimator.
+
+\begin{theorem}[The sum $Z$]\label{the:1}
+For all $n, m \ge 1$ and $x > 0$,
+\begin{align*}
+\mathbb{P}\bigl(\lambda Z - m\mu \ge x\bigr) &\le \exp\Bigl(-\frac{x^2}{2(m\sigma^2 + c\,x)}\Bigr),\\
+\mathbb{P}\bigl(\lambda Z - m\mu \le -x\bigr) &\le \exp\Bigl(-\frac{x^2}{2(m\sigma^2 + \mu x/3)}\Bigr).
+\end{align*}
+\end{theorem}
+
+These are Bernstein inequalities for the centred sum
+$\lambda Z - m\mu = \sum_j (Y_j - \mu)$: the variance term $m\sigma^2$ is
+the one the sum would have with independent registers, and the linear
+terms $c\,x$ and $\mu x/3$ reflect that $Y_j$ has an exponential right
+tail and is bounded below by $0$. A small $Z$ means a large estimate, so
+the left tail of $Z$ is the overestimation tail of $E$.
+
+\begin{theorem}[The raw estimator]\label{the:2}
+For all $n, m \ge 1$ and every $\alpha > 0$:
+\[\mathbb{P}\bigl(E \ge (1+\varepsilon)\,\tilde n\bigr) \le
+\exp\Bigl(-\frac{m\,\varepsilon^2}{2(1+\varepsilon)\bigl((1+\varepsilon)\beta^2 + \varepsilon/3\bigr)}\Bigr)
+\qquad (\varepsilon > 0),\]
+\[\mathbb{P}\bigl(E \le (1-\varepsilon)\,\tilde n\bigr) \le
+\exp\Bigl(-\frac{m\,\varepsilon^2}{2(1-\varepsilon)\bigl((1-\varepsilon)\beta^2 + \kappa\,\varepsilon\bigr)}\Bigr)
+\qquad (0 < \varepsilon < 1).\]
+\end{theorem}
+
+To read the theorem, take $\varepsilon$ small: both exponents are then
+$m\varepsilon^2/(2\beta^2)$ to first order, which is the exponent of a
+Gaussian variable with standard deviation $\beta/\sqrt m$. As
+$\varepsilon$ grows the two tails differ. For overestimation the exponent stays bounded: as
+$\varepsilon \to \infty$ it increases to the finite limit
+$m/(2(\beta^2 + 1/3))$, so the bound is useful for moderate deviations
+and not for very large ones. This is a limitation of the method and not
+of the estimator. For $n \ge m$ the estimate can be arbitrarily large,
+but only if every register holds a large rank, and the true probability of that
+decreases much faster than our bound says. Underestimation
+becomes impossible as $\varepsilon \to 1$, and its exponent tends to
+infinity.
+Figure~\ref{fig:rates} shows both exponents, and Figure~\ref{fig:tails}
+compares the bounds with simulated tail probabilities
+(Section~\ref{sec:numerics} describes the simulations).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{fig1_tail_probabilities.pdf}
+\caption{Raw estimator: simulated probabilities of deviations from $n$,
+for $m = 128$ with $n = 10^9$ and for $m = 1024$ with $n = 1000\,m$,
+against Theorem~\ref{the:2} (converted from deviations about $\tilde n$ to
+deviations about $n$), the bounds of~\cite{G26}, and two curves that are
+not bounds: the normal approximation, and Chebyshev's inequality applied
+with the single-register variance constant $\beta^2$ as a heuristic.
+Simulated points with fewer than ten events are not shown. The bounds
+follow the shape of the simulated tails and stay above them.}\label{fig:tails}
+\end{figure}
+
+The constants of Theorem~\ref{the:2} depend on $(n, m)$, and the bound is
+centred at $\tilde n$ and not at $n$. The next two corollaries give
+uniform constants and move the centre to $n$, in the range $n \ge 5m$;
+the threshold is the one below which HyperLogLog++ corrects the bias of
+the raw estimate, a decision it takes on the estimate and not on
+$n$~\cite{HNH13}. Figure~\ref{fig:constants} shows why a restriction is
+needed: for smaller loads the centre moves away from $n$, which is the
+well-known small-range bias of the raw estimator.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{fig3_constants_vs_load.pdf}
+\caption{Raw estimator, $m = 1024$: the relative centre $\tilde n/n$
+(left) and the constants $\beta^2$ (middle) and $\kappa$ (right) of
+Theorem~\ref{the:2} as functions of the load; the left and right panels
+have logarithmic vertical axes. Below a load of about $5$
+the centre moves away from $n$; this displacement is the small-range
+bias that Ertl's estimator removes. The shaded range $n \ge 5m$ is that
+of Corollaries~\ref{cor:1} and~\ref{cor:2}.}\label{fig:constants}
+\end{figure}
+
+\begin{corollary}[Constants for $n \ge 5m$]\label{cor:1}
+If $m \ge 64$ and $n \ge 5m$ then
+\[0.7187 \le \mu \le 0.72136, \qquad 0.5473 \le \sigma^2 \le 0.5656, \qquad
+\beta^2 \le 1.095, \qquad \kappa \le 2.605,\]
+and with the standard constants and $m$ a power of two,
+\[1 - \frac{1.08}{m} - 3\cdot10^{-4} \le \frac{\tilde n}{n} \le 1 + 2.6\cdot 10^{-4}.\]
+
+Moreover, as $n/m \to \infty$ with $m \ge 16$,
+\[\limsup\,\bigl|2\ln 2\cdot\mu - 1\bigr| \le 10^{-5}, \qquad
+\limsup\,\Bigl|\frac{\beta^2}{3\ln 2 - 1} - 1\Bigr| \le 3\cdot10^{-4}.\]
+\end{corollary}
+
+The restriction to powers of two is there only because the standard
+constants are defined for $m = 16, 32, 64$ and for $m \ge 128$. The
+second part says that at large loads $\mu$ and $\beta^2$ are close to
+$1/(2\ln 2)$ and $3\ln 2 - 1 \approx 1.0794$ but do not converge: they
+keep oscillating with a small amplitude (Section~\ref{sec:constants}).
+As an example of the size of the bounds, take $m = 1024$, $n \ge 5m$ and
+$\varepsilon = 0.1$. With the constants of the corollary,
+Theorem~\ref{the:2} gives at most $0.024$ for
+$\mathbb{P}(E \ge 1.1\,\tilde n)$ and at most $0.011$ for
+$\mathbb{P}(E \le 0.9\,\tilde n)$, while the leading term
+$e^{-m\varepsilon^2/(2\beta^2)}$ alone would give about $0.009$.
+
+\begin{corollary}[Two-sided bound about $n$]\label{cor:2}
+Suppose that $m = 2^p \ge 64$ and $n \ge 5m$, use the standard constant
+$\alpha_m$, and set $b = 1.08/m + 3\cdot 10^{-4}$.
+For $b \le \varepsilon < 1$,
+\[\mathbb{P}\bigl(|E - n| \ge \varepsilon n\bigr) \le
+2\exp\Bigl(-\frac{m\,(\varepsilon - b)^2}{2.2\,(1 + 1.2\,\varepsilon)^2}\Bigr).\]
+
+For $\varepsilon \le 1/2$ the same bound holds for the output of the
+original algorithm, which switches to linear counting when
+$E \le 5m/2$ and some register is empty (Remark~\ref{rem:original}; we
+leave aside that algorithm's further correction for very large
+cardinalities, which is designed for 32-bit hash values).
+\end{corollary}
+
+The number $b$ accounts for the distance between the centre $\tilde n$
+and $n$: the term $1.08/m$ comes from the standard constant $\alpha_m$
+and $3\cdot10^{-4}$ covers the residual small-range bias at $n = 5m$ and
+the rounding of the standard constants.
+
+The corollary answers the question of the introduction: it gives a
+sufficient number of registers. Under the same hypotheses, any $m$ with
+\[m \ge \frac{2.2\,(1+1.2\,\varepsilon)^2}{(\varepsilon - b)^2}\,\ln\frac{2}{\delta}\]
+gives relative error below $\varepsilon$ with probability at least
+$1 - \delta$, for $\varepsilon > b$ and $0 < \delta < 1$. Here $b$
+depends on $m$, but it decreases as $m$ grows, so the condition holds
+for every $m$ beyond its smallest solution, which is found by
+iteration. For $\varepsilon = 5\%$ and
+$\delta = 1\%$ the condition holds for $m \ge 5346$, that is $m = 8192$ as a power
+of two; the normal approximation would suggest about $2900$, and
+Chebyshev's inequality about $43\,000$.
+Figure~\ref{fig:needed} shows the three as functions of $\varepsilon$.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{fig4_registers_needed.pdf}
+\caption{Numbers of registers that suffice for relative error
+$\varepsilon$ with failure probability $\delta$ when $n \ge 5m$, by
+Corollary~\ref{cor:2}, compared with two heuristics that are not
+guarantees: Chebyshev's inequality with the asymptotic variance, and
+the normal approximation. The curves solve the inequalities over real
+$m$; the corollary requires $m$ to be a power of two, so the value read
+off must be rounded up.}\label{fig:needed}
+\end{figure}
+
+\subsection{Linear counting}
+
+For completeness we also state the corresponding bound for linear
+counting, the estimator $L = m\ln(m/C_0)$ of~\cite{WVT90} that the
+original algorithm uses for small $n$. It depends on the registers only
+through the number $C_0$ of empty ones. The bound follows from known
+facts about occupancy (Section~\ref{sec:lc}) and is included because the
+same Chernoff bound for the number of empty registers is used again in
+Section~\ref{sec:under}.
+
+\begin{theorem}[Linear counting]\label{the:3}
+Let $C_0$ be the number of empty registers, let
+$L = m\ln(m/C_0)$ (with $L = +\infty$ if $C_0 = 0$) and
+$p_0 = (1 - 1/m)^n$, and write
+\[\mathrm{KL}(q\,\Vert\,p) = q\ln\frac{q}{p} + (1-q)\ln\frac{1-q}{1-p}
+\qquad (0 \le q \le 1,\ 0 < p < 1),\]
+with $0\ln 0 = 0$. Then for $m \ge 2$ and $0 < \varepsilon \le 1$,
+\begin{align*}
+\mathbb{P}\bigl(L \le (1-\varepsilon)n\bigr) &\le \exp\bigl(-m\,\mathrm{KL}(e^{-(1-\varepsilon)\lambda}\,\Vert\,p_0)\bigr),\\
+\mathbb{P}\bigl(L \ge (1+\varepsilon)n\bigr) &\le \exp\bigl(-m\,\mathrm{KL}(e^{-(1+\varepsilon)\lambda}\,\Vert\,p_0)\bigr)
+&&\text{if } e^{-(1+\varepsilon)\lambda} < p_0.
+\end{align*}
+For $\varepsilon > 1$ the first event is empty. The condition in the
+second line holds as soon as $\varepsilon \ge 1/(m-1)$.
+\end{theorem}
+
+The two inequalities correspond to an excess and to a deficit of empty
+registers. The second event is $C_0 \le m e^{-(1+\varepsilon)\lambda}$,
+and the Chernoff bound applies to it only if this threshold is below
+the mean $mp_0$ of $C_0$. That is the condition in the second line. It
+is not automatic, because the exact probability $p_0$ that a register
+is empty differs slightly from its Poisson approximation
+$e^{-\lambda}$; the same pair of quantities will appear in the analysis
+of Ertl's correction.
+
+\section{Raw estimator: the registers are negatively associated}\label{sec:na}
+
+The proofs of Theorems~\ref{the:1} and~\ref{the:2} occupy this section
+and the next two. The plan is the usual one for a Chernoff bound: bound
+the moment generating function of the sum $\lambda Z - m\mu$ by a product
+over the registers, bound each factor, and optimise. This section
+supplies the product; Section~\ref{sec:one} studies one factor; and
+Section~\ref{sec:proof12} puts the pieces together.
+
+The registers are dependent, because they share $n$ items. The
+dependence is of a favourable kind: if some registers hold large ranks,
+they probably received many items, which leaves fewer for the others.
+Negative association makes this precise.
+
+Random variables $U_1,\dots,U_r$ are \emph{negatively associated} (NA) if for
+all disjoint $A, B \subset \{1,\dots,r\}$ and all coordinatewise
+nondecreasing $f, g$ for which the covariance exists,
+$\operatorname{Cov}\bigl(f(U_A), g(U_B)\bigr) \le 0$ \cite{JP83}. We use three
+standard facts from~\cite{JP83} (see also~\cite{DR98}):
+
+\begin{itemize}
+\item[(a)] the union of independent families of NA variables is NA;
+\item[(b)] nondecreasing functions of disjoint subsets of NA variables are NA;
+\item[(c)] if $U_1,\dots,U_r$ are NA and $f_1,\dots,f_r \ge 0$ are all
+nondecreasing, or all nonincreasing, then
+$\mathbb{E}\prod_j f_j(U_j) \le \prod_j \mathbb{E} f_j(U_j)$. (The
+nonincreasing case follows from the nondecreasing one applied to
+$-U_1,\dots,-U_r$, which are NA because
+$\operatorname{Cov}(f, g) = \operatorname{Cov}(-f, -g)$.)
+\end{itemize}
+
+\begin{lemma}[Negative association]\label{lem:1}
+The registers $(M_1,\dots,M_m)$ are NA. Hence for every real $s$,
+\[\mathbb{E}\, e^{s\sum_j X_j} \le \prod_{j} \mathbb{E}\, e^{s X_j}
+\qquad\text{and}\qquad
+\mathbb{E}\, e^{s C_0} \le \prod_j \mathbb{E}\, e^{s \mathbf 1\{M_j = 0\}}.\]
+\end{lemma}
+
+\begin{proof}
+For item $i$ let $W_{ij} = R_i \mathbf 1\{J_i = j\}$, so that
+$M_j = \max_i W_{ij}$. Fix $i$. The vector $(W_{i1},\dots,W_{im})$ is
+nonnegative and has exactly one nonzero entry. Take disjoint $A, B$ and
+nondecreasing $f, g$, and put $f_0 = f(0,\dots,0)$, $g_0 = g(0,\dots,0)$.
+Then $f(W_{iA}) \ge f_0$ and $g(W_{iB}) \ge g_0$, and at least one of
+$W_{iA}$, $W_{iB}$ is the zero vector, so
+$(f(W_{iA}) - f_0)(g(W_{iB}) - g_0) = 0$ always. Therefore
+\[\operatorname{Cov}\bigl(f(W_{iA}), g(W_{iB})\bigr)
+= 0 - \mathbb{E}[f(W_{iA}) - f_0]\;\mathbb{E}[g(W_{iB}) - g_0] \le 0,\]
+and $(W_{i1},\dots,W_{im})$ is NA. The vectors for different items are
+independent, so by (a) the whole family $\{W_{ij}\}$ is NA. Each $M_j$ is
+a nondecreasing function of $\{W_{ij}\}_i$, and these index sets are
+disjoint for different $j$, so by (b) the $M_j$ are NA.
+
+For the two inequalities apply (c): $M \mapsto e^{s 2^{-M}}$ is
+nonincreasing for $s \ge 0$ and nondecreasing for $s \le 0$, and
+$M \mapsto e^{s\mathbf 1\{M = 0\}}$ likewise.
+\end{proof}
+
+\section{Raw estimator: one register}\label{sec:one}
+
+By Lemma~\ref{lem:1} it suffices to understand a single register. We
+need its distribution (Lemma~\ref{lem:2}), a tail estimate that is
+uniform in the load (Lemma~\ref{lem:3}), and from these two bounds on its
+moment generating function, one for each sign (Lemma~\ref{lem:4}).
+
+\begin{lemma}[Distribution and moments]\label{lem:2}
+For integers $k \ge 0$,
+\[\mathbb{P}(M_j \le k) = \Bigl(1 - \frac{2^{-k}}{m}\Bigr)^{n},
+\qquad
+\mathbb{E}[X_j^{\,r}] = (1 - 2^{-r})\sum_{k \ge 0} 2^{-rk}\Bigl(1 - \frac{2^{-k}}{m}\Bigr)^{n}
+\quad (r \ge 1).\]
+\end{lemma}
+
+\begin{proof}
+$M_j \le k$ means that no item has both $J_i = j$ and $R_i > k$. Each
+item has both properties with probability $2^{-k}/m$, independently of
+the others. For the moments, write $F(k) = \mathbb{P}(M_j \le k)$, with
+$F(-1) = 0$, and sum by parts:
+\[\mathbb{E}[X_j^{\,r}] = \sum_{k\ge0} 2^{-rk}\bigl(F(k) - F(k-1)\bigr)
+= \sum_{k \ge 0} F(k)\bigl(2^{-rk} - 2^{-r(k+1)}\bigr).\qedhere\]
+\end{proof}
+
+In particular $\mu = \lambda\,\mathbb{E}[X_j]$ and
+$\sigma^2 = \lambda^2(\mathbb{E}[X_j^2] - \mathbb{E}[X_j]^2)$ are given by
+explicit series.
+
+\begin{lemma}[Exponential domination]\label{lem:3}
+For all $u \ge 0$,
+$\mathbb{P}(Y_j \ge u) \le e^{-u}$. In particular $\mu \le 1$ and
+$\mathbb{E}[Y_j^2] \le 2$.
+\end{lemma}
+
+\begin{proof}
+If $u > \lambda$ the probability is zero since $Y_j \le \lambda$.
+At $u = 0$ equality holds. For $0 < u \le \lambda$ let
+$k = \lfloor \log_2(\lambda/u) \rfloor \ge 0$. Then
+$Y_j \ge u$ if and only if $M_j \le \log_2(\lambda/u)$, that is, if and
+only if $M_j \le k$, and by Lemma~\ref{lem:2}
+and $1 - x \le e^{-x}$,
+\[\mathbb{P}(M_j \le k) \le \exp(-\lambda 2^{-k}) \le \exp(-u),\]
+because $2^{-k} \ge u/\lambda$. The moment bounds follow from
+$\mathbb{E}[Y^r] = \int_0^\infty r u^{r-1}\mathbb{P}(Y \ge u)\,du \le r!$.
+\end{proof}
+
+Lemma~\ref{lem:3} is the reason the bounds do not degrade as $n/m$ grows: $X_j$ is
+bounded by $1$ but is typically of size $m/n$, and on that scale it has
+the tail of an exponential variable. (Lemma 9 of~\cite{G26} is a
+multivariate comparison of the same kind.)
+
+The two tails of $Y$ need different arguments. For the lower tail the
+bound $\mu - Y \le \mu$ suffices. For the upper tail the bound
+$Y \le \lambda$ would bring the load into the constants, so we use
+Lemma~\ref{lem:3} to control the higher central moments instead; this
+is where the constant $c$ comes from.
+
+\begin{lemma}[Moment generating functions]\label{lem:4}
+Write $Y = Y_j$. Then
+\begin{align*}
+\ln \mathbb{E}\, e^{-s(Y - \mu)} &\le \frac{\sigma^2}{\mu^2}\bigl(e^{s\mu} - 1 - s\mu\bigr)
+&&(s \ge 0), &&\text{(left)}\\
+\ln \mathbb{E}\, e^{s(Y - \mu)} &\le \frac{\sigma^2 s^2}{2(1 - cs)}
+&&(0 \le s < 1/c). &&\text{(right)}
+\end{align*}
+\end{lemma}
+
+\begin{proof}
+(left) $W = \mu - Y$ has mean zero, variance $\sigma^2$ and
+$W \le \mu$ since $Y \ge 0$. The function
+$\psi(t) = (e^{t} - 1 - t)/t^2$ (with $\psi(0) = 1/2$) is nondecreasing, so
+$e^{sW} \le 1 + sW + s^2W^2\psi(s\mu)$; take expectations and use
+$1 + a \le e^a$. This is Bennett's bound.
+
+(right) We begin with the central moments of order $q \ge 3$:
+\[\mathbb{E}(Y - \mu)^q \le \mathbb{E}(Y-\mu)_+^q + \mathbf 1\{q \text{ even}\}\,\mathbb{E}(\mu - Y)_+^q.\]
+By Lemma~\ref{lem:3},
+\[\mathbb{E}(Y-\mu)_+^q = \int_0^\infty q u^{q-1}\,\mathbb{P}(Y \ge \mu + u)\,du \le e^{-\mu}\,q!,\]
+and since $0 \le (\mu - Y)_+ \le \mu$,
+$\mathbb{E}(\mu-Y)_+^q \le \mu^{q-2}\sigma^2$. Next we sum the series
+$\mathbb{E}\,e^{s(Y-\mu)} = 1 + \sum_{q\ge2} s^q\,\mathbb{E}(Y-\mu)^q/q!$,
+in which the term $q = 2$ is $\sigma^2s^2/2$. For $0 \le s < 1$, the
+positive parts contribute at most
+$\sum_{q \ge 3} s^q e^{-\mu} = e^{-\mu}s^3/(1-s)$, and the negative
+parts, which occur only for even $q$, at most $\sigma^2 s^q/q!$ each,
+because $\mu \le 1$. Hence
+\begin{align*}
+\mathbb{E}\, e^{s(Y-\mu)} &\le 1 + \frac{\sigma^2 s^2}{2} + e^{-\mu}\frac{s^3}{1-s}
+ + \sigma^2 s^2 \sum_{q \ge 4,\ q\ \mathrm{even}} \frac{s^{q-2}}{q!}\\
+ &\le 1 + \frac{\sigma^2 s^2}{2} + \frac{s^3}{1-s}\Bigl(e^{-\mu} + \frac{\sigma^2}{22}\Bigr).
+\end{align*}
+The last step uses
+\[\sum_{q\ge4,\ q\ \mathrm{even}} \frac{s^{q-2}}{q!} \le s^2\bigl(\cosh 1 - \tfrac32\bigr) \le \frac{s^2}{22} \le \frac{s}{22(1-s)}.\]
+Finally we bring in $c$. Let $0 \le s < 1/c$. As $c \ge 1$ we have $1/(1-s) \le 1/(1-cs)$, and
+$e^{-\mu} + \sigma^2/22 = (\sigma^2/2)\bigl(2e^{-\mu}/\sigma^2 + 1/11\bigr) \le \sigma^2 c/2$
+by the definition of $c$ (this is where the $1/11$ in that definition
+comes from), so
+\[\mathbb{E}\, e^{s(Y-\mu)} \le 1 + \frac{\sigma^2 s^2}{2}\Bigl(1 + \frac{cs}{1 - cs}\Bigr)
+= 1 + \frac{\sigma^2 s^2}{2(1-cs)} \le \exp\Bigl(\frac{\sigma^2 s^2}{2(1-cs)}\Bigr).\qedhere\]
+\end{proof}
+
+\begin{remark}[What the last two proofs use]\label{rem:reuse}
+Lemmas~\ref{lem:3} and~\ref{lem:4} will be applied again in the second
+half of the paper, to variables other than $Y_j$, so we record what
+their proofs use. The proof of Lemma~\ref{lem:3} uses only that $M_j$
+is a nonnegative integer with
+$\mathbb{P}(M_j \le k) \le e^{-\lambda 2^{-k}}$ for integers $k \ge 0$. The left bound of Lemma~\ref{lem:4} holds for every variable
+$Y \ge 0$ with mean $\mu$ and variance $\sigma^2 > 0$. The right bound
+holds for every variable $Y \ge 0$ with mean $\mu$, variance
+$\sigma^2 > 0$ and $\mathbb{P}(Y \ge u) \le e^{-u}$ for all $u \ge 0$
+(which implies $\mu \le 1$), with $c$ defined from this $\mu$ and
+$\sigma^2$ as in Section~\ref{sec:model}.
+\end{remark}
+
+\section{\texorpdfstring{Proof of Theorems~\ref{the:1} and~\ref{the:2}}{Proof of Theorems 1 and 2}}\label{sec:proof12}
+
+We now combine the product inequality of Lemma~\ref{lem:1} with the
+bounds of Lemma~\ref{lem:4} for one register. This gives the
+concentration of the denominator $Z$ (Theorem~\ref{the:1}), and the
+bounds for the estimator follow by taking reciprocals
+(Theorem~\ref{the:2}).
+
+\begin{proof}[Proof of Theorem~\ref{the:1}]
+Let $S = \lambda Z - m\mu = \sum_j (Y_j - \mu)$. By
+Lemma~\ref{lem:1}, $\mathbb{E}\,e^{sS} \le \prod_j \mathbb{E}\,e^{s(Y_j-\mu)}$ for
+every real $s$.
+
+\emph{Right tail.} For $0 \le s < 1/c$, Markov's inequality and Lemma~\ref{lem:4} give
+\[\mathbb{P}(S \ge x) \le \exp\Bigl(-sx + \frac{m\sigma^2 s^2}{2(1-cs)}\Bigr).\]
+Take $s = x/(m\sigma^2 + cx) < 1/c$. Then $1 - cs = m\sigma^2/(m\sigma^2 + cx)$
+and the exponent equals $-x^2/(2(m\sigma^2 + cx))$.
+
+\emph{Left tail.} For $s \ge 0$, in the same way,
+\[\mathbb{P}(S \le -x) \le \exp\bigl(-sx + m\beta^2(e^{s\mu} - 1 - s\mu)\bigr).\]
+Optimising over $s$ gives Bennett's inequality,
+\[\mathbb{P}(S \le -x) \le \exp\Bigl(-m\beta^2\,\mathfrak h\Bigl(\frac{\mu x}{m\sigma^2}\Bigr)\Bigr),
+\qquad \mathfrak h(u) = (1+u)\ln(1+u) - u,\]
+and the usual lower bound $\mathfrak h(u) \ge u^2/(2(1+u/3))$ turns it
+into Bernstein's:
+\[\mathbb{P}(S \le -x) \le \exp\Bigl(-\frac{x^2}{2(m\sigma^2 + \mu x/3)}\Bigr).\qedhere\]
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{the:2}]
+Since $\mathbb{E}[Z] = m\mu/\lambda$ and
+$E = \alpha m^2/Z$, taking reciprocals reverses the tails:
+\begin{align*}
+E \ge (1+\varepsilon)\tilde n &\iff Z \le \frac{\mathbb{E} Z}{1+\varepsilon}
+\iff S \le -\frac{m\mu\,\varepsilon}{1+\varepsilon},\\
+E \le (1-\varepsilon)\tilde n &\iff Z \ge \frac{\mathbb{E} Z}{1-\varepsilon}
+\iff S \ge \frac{m\mu\,\varepsilon}{1-\varepsilon}.
+\end{align*}
+
+Insert $x = m\mu\varepsilon/(1+\varepsilon)$ into the left-tail bound of
+Theorem~\ref{the:1}:
+\[\frac{x^2}{2(m\sigma^2 + \mu x/3)}
+= \frac{m\,\mu^2\varepsilon^2}{2(1+\varepsilon)^2\bigl(\sigma^2 + \mu^2\varepsilon/(3(1+\varepsilon))\bigr)}
+= \frac{m\,\varepsilon^2}{2(1+\varepsilon)\bigl((1+\varepsilon)\beta^2 + \varepsilon/3\bigr)}.\]
+
+Insert $x = m\mu\varepsilon/(1-\varepsilon)$ into the right-tail bound:
+\[\frac{x^2}{2(m\sigma^2 + cx)}
+= \frac{m\,\mu^2\varepsilon^2}{2(1-\varepsilon)^2\bigl(\sigma^2 + c\mu\,\varepsilon/(1-\varepsilon)\bigr)}
+= \frac{m\,\varepsilon^2}{2(1-\varepsilon)\bigl((1-\varepsilon)\beta^2 + \kappa\,\varepsilon\bigr)} .\qedhere\]
+\end{proof}
+
+\section{Raw estimator: explicit constants}\label{sec:constants}
+
+Theorem~\ref{the:2} is stated with the exact constants $\mu$, $\beta^2$
+and $\kappa$ of one register. To obtain Corollaries~\ref{cor:1}
+and~\ref{cor:2} we need numerical bounds on them that are uniform in $n$
+and $m$. The key fact is that $\mu$ and $\mathbb{E}[Y_j^2]$ are, up to
+small corrections, sums of a fixed function over the dyadic scale
+$\lambda 2^{-k}$, $k \in \mathbb{Z}$. Such sums are almost constant in
+$\lambda$: they oscillate with period one in $\log_2\lambda$, with a
+relative amplitude of order $10^{-5}$ to $10^{-3}$. This is the classical
+periodic fluctuation in the analysis of~\cite{FFGM07}, and
+Lemma~\ref{lem:5} bounds it explicitly (for $r = 1$ the bound
+$9.885\cdot10^{-6}$ on this amplitude is given in~\cite[Section~3.1]{E17}). The reason for the periodicity
+is simple: when the sum is extended to all integers $k$, replacing
+$\lambda$ by $2\lambda$ only shifts the index, so the extended sum is a
+periodic function of $\log_2\lambda$, and the Poisson summation formula
+gives its Fourier coefficients.
+
+Let $u_k = \lambda 2^{-k}$. By Lemma~\ref{lem:2}, and since
+$2^{-k}/m = u_k/n$,
+\begin{equation}\label{eq:dyadic}
+\mu = \frac12\sum_{k\ge0} u_k\,p_k, \qquad
+\mathbb{E}[Y^2] = \frac34\sum_{k\ge0} u_k^2\,p_k, \qquad
+p_k = \Bigl(1 - \frac{u_k}{n}\Bigr)^{n}.
+\end{equation}
+Here $p_k$ is close to $e^{-u_k}$. We therefore define, for $r \ge 1$
+and $\lambda > 0$, the \emph{dyadic sums}
+\begin{equation}\label{eq:FGH}
+F_r(\lambda) = \sum_{k \in \mathbb{Z}} u_k^{\,r} e^{-u_k}, \qquad
+G_r(\lambda) = \sum_{k \ge 0} u_k^{\,r} e^{-u_k}, \qquad
+H_r(\lambda) = \sum_{k < 0} u_k^{\,r} e^{-u_k},
+\end{equation}
+so that $F_r = G_r + H_r$. The sums in~\eqref{eq:dyadic} run over
+$k \ge 0$ only, because a register cannot hold a rank below $0$; they
+are approximately $G_1$ and $G_2$. The full sum $F_r$ is the one that is
+nearly constant, and $H_r$ is the part that the registers do not
+supply.
+
+\begin{lemma}[Dyadic sums]\label{lem:5}
+For $r \ge 1$ and $\lambda > 0$,
+\[F_r(\lambda) = \frac{\Gamma(r)}{\ln 2}\,(1 + \omega_r(\lambda)), \qquad
+|\omega_r(\lambda)| \le \frac{2}{\Gamma(r)}\sum_{\ell\ge1}\bigl|\Gamma(r + i\nu\ell)\bigr|,
+\quad \nu = \frac{2\pi}{\ln 2},\]
+and
+\[|\omega_1| \le 9.9\cdot10^{-6}, \qquad |\omega_2| \le 9.02\cdot10^{-5}, \qquad
+|\omega_3| \le 4.19\cdot10^{-4}, \qquad |\omega_4| \le 1.34\cdot10^{-3}.\]
+\end{lemma}
+
+\begin{proof}
+$g(x) = (\lambda 2^{-x})^r \exp(-\lambda 2^{-x})$ is smooth and
+decays exponentially as $x \to +\infty$ and doubly exponentially as
+$x \to -\infty$, with all its derivatives, so the Poisson summation
+formula applies: $\sum_k g(k) = \sum_\ell \hat g(\ell)$. Substituting
+$u = \lambda 2^{-x}$,
+\[\hat g(\ell) = \int_{\mathbb R} g(x)e^{-2\pi i \ell x}\,dx
+= \frac{\lambda^{-i\nu\ell}}{\ln 2}\int_0^\infty u^{r + i\nu\ell - 1}e^{-u}\,du
+= \frac{\lambda^{-i\nu\ell}}{\ln 2}\,\Gamma(r + i\nu\ell).\]
+
+The term $\ell = 0$ is $\Gamma(r)/\ln2$. To obtain the numerical bounds, use
+$|\Gamma(1+it)|^2 = \pi t/\sinh(\pi t)$ and
+$\Gamma(r + it) = (r-1+it)\cdots(1+it)\,\Gamma(1+it)$ for integer $r$. With $t = \nu$
+this gives $|\Gamma(1+i\nu)| \le 4.9423\cdot10^{-6}$. For integer $r \le 4$ the
+terms decrease at least geometrically in $\ell$ with ratio below
+$10^{-5}$. Indeed, for $t \ge \nu$ and $t' = t + \nu \le 2t$, the two
+formulas above give
+\[\frac{|\Gamma(r + it')|^2}{|\Gamma(r + it)|^2}
+= \frac{t'}{t}\,\frac{\sinh(\pi t)}{\sinh(\pi t')}\prod_{j=1}^{r-1}\frac{j^2 + t'^2}{j^2 + t^2}
+\le 2\cdot 4^{\,r-1}e^{-\pi\nu},\]
+so the ratio of consecutive terms is at most
+$2^{r-1/2}e^{-\pi\nu/2} \le 7.5\cdot10^{-6}$. Hence
+the terms with $\ell \ge 2$ change the bounds by less than a relative
+$10^{-5}$. The first term, $2|\Gamma(r + i\nu)|/\Gamma(r)$, is obtained
+from $|\Gamma(1+i\nu)|$ by multiplying with $|1+i\nu|$, $|2+i\nu|/2$ and
+$|3+i\nu|/3$ in turn:
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+$r$ & $1$ & $2$ & $3$ & $4$ \\
+\midrule
+first term (rounded up) & $9.8845\cdot10^{-6}$ & $9.0144\cdot10^{-5}$ & $4.1839\cdot10^{-4}$ & $1.3317\cdot10^{-3}$ \\
+bound in the statement & $9.9\cdot10^{-6}$ & $9.02\cdot10^{-5}$ & $4.19\cdot10^{-4}$ & $1.34\cdot10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The bounds in the statement include the remainder.
+\end{proof}
+
+\begin{lemma}[Moments for $m \ge 16$, $n \ge 5m$]\label{lem:6}
+Let $m \ge 16$ and $n \ge 5m$. Then
+\[0.721113 - \frac{0.77}{n} \le \mu \le 0.721355, \qquad
+1.078517 - \frac{3.468}{n} \le \mathbb{E}[Y^2] \le 1.082119.\]
+\end{lemma}
+
+\begin{proof}
+Upper bounds: $p_k \le e^{-u_k}$ and all terms are positive, so
+by~\eqref{eq:dyadic} $\mu \le \tfrac12 F_1(\lambda)$ and
+$\mathbb{E}[Y^2] \le \tfrac34 F_2(\lambda)$; apply Lemma~\ref{lem:5}.
+
+Lower bounds: for $0 \le x \le 1/m$ we have
+$\ln(1-x) \ge -x - x^2/(2(1-x)) \ge -x - \gamma x^2$ with $\gamma = 8/15$
+when $m \ge 16$, so
+$p_k \ge e^{-u_k}(1 - \gamma u_k^2/n)$. Then
+\[\mu \ge \frac12\bigl(F_1(\lambda) - H_1(\lambda)\bigr) - \frac{\gamma}{2n}F_3(\lambda), \qquad
+\mathbb{E}[Y^2] \ge \frac34\bigl(F_2(\lambda) - H_2(\lambda)\bigr) - \frac{3\gamma}{4n}F_4(\lambda),\]
+because the sums over $k \ge 0$ are $G_r = F_r - H_r$ and the sums of
+$u_k^{\,r+2}e^{-u_k}$ over $k \ge 0$ are at most $F_{r+2}$. Each term of
+$H_1$ and $H_2$ is decreasing in
+$\lambda$ for $\lambda \ge 1$, so for $\lambda \ge 5$
+\[H_1 \le H_1(5) \le 4.541\cdot10^{-4}, \qquad
+H_2 \le H_2(5) \le 4.541\cdot10^{-3},\]
+and Lemma~\ref{lem:5} gives
+\[F_1 \ge 1.4426807, \qquad F_2 \ge 1.4425649, \qquad F_3 \le 2.8866, \qquad
+F_4 \le 8.668.\]
+Substituting these estimates gives the bounds in the statement; for
+example
+\[\mu \ge \tfrac12\bigl(1.4426807 - 4.541\cdot10^{-4}\bigr) - \frac{8}{15}\cdot\frac{2.8866}{2n}
+\ge 0.721113 - \frac{0.77}{n},\]
+and in the same way
+$\mathbb{E}[Y^2] \ge \tfrac34(1.4425649 - 4.541\cdot10^{-3}) - \tfrac{8}{15}\cdot\tfrac{3\cdot 8.668}{4n}$.
+\end{proof}
+
+\begin{remark}[The missing terms]\label{rem:missing}
+The term $H_1$ is the source of the well-known small-range bias of the
+raw estimator. It is the missing part of the dyadic sum $F_1$, the part with $k < 0$,
+which a register cannot contribute because its rank cannot be below
+$0$. For large loads $H_1$ is negligible; at small loads it is
+substantial, and the centre $\tilde n$ ends up far from $n$
+(Figure~\ref{fig:constants}). Ertl's estimator, treated in
+Section~\ref{sec:ertl}, adds a term to the denominator which, at the fraction
+$x_0 = e^{-\lambda}$ of empty registers expected in the Poisson model,
+equals exactly the missing contribution $mH_1/(2\lambda)$ (see the beginning of
+Section~\ref{sec:ertl}). This remark is the link between the two
+halves of the paper.
+\end{remark}
+
+\begin{proof}[Proof of Corollary~\ref{cor:1}]
+Let $m \ge 64$, $n \ge 5m$, so $n \ge 320$. Lemma~\ref{lem:6}
+gives $\mu \in [0.718706, 0.721355]$ and
+$\mathbb{E}[Y^2] \in [1.067679, 1.082119]$, so
+\begin{align*}
+\sigma^2 &\ge 1.067679 - 0.721355^2 \ge 0.5473, &
+\sigma^2 &\le 1.082119 - 0.718706^2 \le 0.5656,\\
+\beta^2 &\le \frac{0.5656}{0.718706^2} \le 1.095, &
+c &\le \frac{2e^{-0.718706}}{0.5473} + \frac1{11} \le 1.872,
+\end{align*}
+and $c > 1$, so $\kappa \le 1.872/0.718706 \le 2.605$.
+
+For the centre, $\tilde n/n = \alpha_m/\mu$. \emph{Lower bound.} If
+$m = 64$,
+\[\frac{\alpha_m}{\mu} \ge \frac{0.709}{0.721355} \ge 0.98287 \ge 1 - \frac{1.08}{64} - 3\cdot10^{-4},\]
+and if $m \ge 128$,
+\[\frac{\alpha_m}{\mu} \ge \frac{0.7213}{0.721355\,(1 + 1.079/m)} \ge 1 - \frac{1.079}{m} - 7.7\cdot10^{-5}.\]
+\emph{Upper bound.} If $m \ge 128$, then $n \ge 5m$ gives
+$\mu \ge 0.721113 - 0.154/m$, hence $(1 + 1.079/m)\,\mu \ge 0.721113$ and
+\[\frac{\alpha_m}{\mu} \le \frac{0.7213}{0.721113} \le 1 + 2.6\cdot10^{-4};\]
+if $m = 64$, $\alpha_m/\mu \le 0.709/0.718706 < 1$.
+
+The limits follow from the bounds in the proof of Lemma~\ref{lem:6}:
+$H_r(\lambda) \to 0$ and the $1/n$ terms vanish, so
+\[\mu - \frac{1}{2\ln2}(1+\omega_1) \to 0, \qquad
+\mathbb{E}[Y^2] - \frac{3}{4\ln2}(1+\omega_2) \to 0,\]
+and $\frac{3}{4\ln 2}\big/\frac{1}{4\ln^2 2} - 1 = 3\ln2 - 1$.
+\end{proof}
+
+\begin{remark}[The oscillation does not die out]\label{rem:osc}
+In the setting of Corollary~\ref{cor:1}, neither $\mu$ nor $\beta^2$
+converges as $n/m \to \infty$. By the proof
+of Lemma~\ref{lem:5}, $F_1$ is a periodic function of $\log_2\lambda$
+in whose Fourier series the coefficient of $e^{-2\pi i\log_2\lambda}$ is
+$\Gamma(1 + i\nu)/\ln 2$. The Gamma
+function has no zeros, so $F_1$ is not constant, and by the proof of
+Corollary~\ref{cor:1}
+$\mu - \tfrac12F_1(\lambda) \to 0$. For $\beta^2$, differentiate $F_1$
+term by term: $\lambda F_1'(\lambda) = F_1(\lambda) - F_2(\lambda)$.
+Hence $F_2 = F_1$ at a point where $F_1$ is largest and at a point where
+it is smallest, and there $3F_2/F_1^2 - 1 = 3/F_1 - 1$ takes two
+different values; by the same proof
+$\beta^2 - (3F_2/F_1^2 - 1) \to 0$. The same identity shows that
+$F_2/F_1 = 1 - \lambda F_1'/F_1$ is not constant.
+\end{remark}
+
+\begin{proof}[Proof of Corollary~\ref{cor:2}]
+We translate the two bounds of Theorem~\ref{the:2} from the centre
+$\tilde n$ to $n$, using the bounds of Corollary~\ref{cor:1} on the
+constants and on the ratio $\tilde n/n$, and then bound both exponents below
+by a common expression. Throughout the proof $\eta$ denotes a deviation
+relative to $\tilde n$ and $\varepsilon$ one relative to $n$. Write
+$b^+ = 2.6\cdot10^{-4}$ and
+\[Q^+(\eta) = 2(1+\eta)\bigl(1.095(1+\eta) + \eta/3\bigr), \qquad
+Q^-(\eta) = 2(1-\eta)\bigl(1.095(1-\eta) + 2.605\,\eta\bigr).\]
+By Theorem~\ref{the:2} and Corollary~\ref{cor:1}, the two tails are at most
+$\exp(-m \eta^2/Q^\pm(\eta))$. Both exponents are increasing in $\eta$,
+on $(0,\infty)$ and on $(0,1)$ respectively, because
+\[\frac{\eta^2}{Q^\pm(\eta)} = \frac{x^2}{2(1.095 + gx)}
+\qquad\text{with } x = \frac{\eta}{1 \pm \eta},\]
+where $g = 1/3$ for the sign $+$ and $g = 2.605$ for the sign $-$, and
+$x$ is increasing in $\eta$.
+
+\emph{Upper tail.} $E \ge (1+\varepsilon)n$ means $E \ge (1+\varepsilon')\tilde n$
+with $\varepsilon' = (1+\varepsilon)\,n/\tilde n - 1 \ge \varepsilon_0 := (\varepsilon - b^+)/(1+b^+)$,
+since $\tilde n/n \le 1 + b^+$. The exponent is increasing, so it is at
+least its value at $\varepsilon_0$. Now $\varepsilon_0 \le \varepsilon$
+gives $Q^+(\varepsilon_0) \le Q^+(\varepsilon)$, and $b^+ \le b$ gives
+$\varepsilon_0 \ge (\varepsilon - b)/(1+b^+)$, so
+\[\frac{\varepsilon_0^2}{Q^+(\varepsilon_0)} \ge \frac{(\varepsilon - b)^2}{(1+b^+)^2 Q^+(\varepsilon)}
+\ge \frac{(\varepsilon-b)^2}{2.2(1+1.2\varepsilon)^2}.\]
+The last step holds because
+$Q^+(\varepsilon) \le 2.19 + 5.0467\,\varepsilon + 2.8567\,\varepsilon^2$
+(expand the product and round the coefficients up), and so
+\[(1+b^+)^2Q^+(\varepsilon) \le 2.1912\,(1 + 2.3045\,\varepsilon + 1.3045\,\varepsilon^2)
+\le 2.2\,(1 + 2.4\,\varepsilon + 1.44\,\varepsilon^2) = 2.2\,(1+1.2\,\varepsilon)^2.\]
+
+\emph{Lower tail.} $E \le (1-\varepsilon)n$ means $E \le (1-\varepsilon')\tilde n$
+with $\varepsilon' = 1 - (1-\varepsilon)\,n/\tilde n \ge (\varepsilon - b)/(1-b) \ge \varepsilon - b$,
+since $\tilde n/n \ge 1 - b$ by Corollary~\ref{cor:1}.
+If $\varepsilon' \ge 1$ the event is empty. Otherwise the exponent is at
+least $m(\varepsilon-b)^2/Q^-(\varepsilon - b)$, and for
+$\eta = \varepsilon - b$
+\[Q^-(\eta) \le 2.19\,(1 + 0.379\,\eta - 1.379\,\eta^2) \le 2.2\,(1+1.2\,\eta)^2 \le 2.2\,(1+1.2\,\varepsilon)^2.\qedhere\]
+\end{proof}
+
+\section{\texorpdfstring{Linear counting: proof of Theorem~\ref{the:3}}{Linear counting: proof of Theorem 3}}\label{sec:lc}
+
+Linear counting depends only on which registers are empty. The
+negative-association argument of Section~\ref{sec:na} therefore applies
+directly to the indicators of empty registers, and the bound takes the
+familiar relative-entropy form of the binomial distribution.
+
+\begin{proof}[Proof of Theorem~\ref{the:3}]
+We have $C_0 = \sum_j \mathbf 1\{M_j = 0\}$ and
+$\mathbb{P}(M_j = 0) = p_0$. By Lemma~\ref{lem:1} the moment generating
+function of $C_0$ is at most that of a Binomial$(m, p_0)$ variable, for
+both signs of $s$, so the Chernoff bound for the binomial applies:
+\begin{align*}
+\mathbb{P}(C_0 \ge mq) &\le e^{-m\,\mathrm{KL}(q\,\Vert\,p_0)} &&(q \ge p_0),\\
+\mathbb{P}(C_0 \le mq) &\le e^{-m\,\mathrm{KL}(q\,\Vert\,p_0)} &&(q \le p_0).
+\end{align*}
+It remains to rewrite the events. First, $L \le (1-\varepsilon)n$ if and
+only if $C_0 \ge m e^{-(1-\varepsilon)\lambda}$, and
+$e^{-(1-\varepsilon)\lambda} > e^{-\lambda} \ge p_0$. Second,
+$L \ge (1+\varepsilon)n$ if and only if
+$C_0 \le m e^{-(1+\varepsilon)\lambda}$. For the last claim of the
+theorem, $-\ln(1-1/m) < 1/(m-1)$ gives
+$p_0 > e^{-\lambda m/(m-1)} = e^{-(1 + 1/(m-1))\lambda}$.
+\end{proof}
+
+\section{Discussion of the results for the raw estimator}\label{sec:remarks1}
+
+The remarks in this section compare the bounds with the Gaussian rate
+and with earlier work, and say what they do and do not cover: the
+original algorithm, registers of finite width, other estimators and
+hash functions that can be implemented. The last remark concerns small
+loads, which lead to the second half of the paper.
+
+\begin{remark}[Comparison with the Gaussian rate]\label{rem:gauss}
+Fix $x > 0$ and let $\varepsilon = x/\sqrt m$ with $m \to \infty$, along a
+sequence on which $\beta^2$ and $\kappa$ converge. Both bounds of
+Theorem~\ref{the:2} then tend to $\exp(-x^2/(2\beta^2))$. Up to a
+polynomial factor in $x$, this is the tail of a Gaussian variable with
+standard deviation $\beta/\sqrt m$. Whether it is the right rate depends
+on the load.
+
+\emph{Large loads.} Here $\beta^2$ is computed from a single register, as
+if the registers were independent. For large loads it is within a
+relative $3\cdot10^{-4}$ of the constant $3\ln 2 - 1$ of the standard
+error of~\cite{FFGM07}. Suppose that, along the sequence,
+$\beta^2 \to B$ and $\sqrt m\,(E/\tilde n - 1)$ converges in law to a
+Gaussian variable with variance $B$, as simulations suggest at large
+loads. Then no bound of the form $\exp(-Cm\varepsilon^2)$ can hold along
+the sequence with $C > 1/(2B)$, so the quadratic term of our exponent
+cannot be improved there.
+
+\emph{Moderate loads.} At a fixed moderate load the true variance of $Z$
+is smaller than $m\sigma^2/\lambda^2$, the variance it would have with
+independent registers, because the registers are negatively correlated.
+Theorem~\ref{the:2} does not capture this. For $m = 1024$ and $n = 5m$,
+for example, the exact variance of $Z$ is about $18\%$ below that of
+independent registers, and the gap closes as the load grows
+(Figure~\ref{fig:na}). The regression adjustment recovers such a gap for
+the denominator of Ertl's estimator (Section~\ref{sec:adjusted}); we
+have not carried out the analogous computation for $Z$.
+
+\emph{The polynomial factor.} At every load the bounds lose the
+polynomial factor that a Gaussian tail has in front of its exponential,
+as every Chernoff bound does. At two standard errors, for example, the
+bound is about $0.14$, while the corresponding one-sided Gaussian tail
+probability is about $0.023$.
+\end{remark}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.6\textwidth]{fig5_negative_association.pdf}
+\caption{Ratio of the exact variance of $Z$ to the variance obtained by
+treating the registers as independent, for $m = 1024$. At small loads
+the comparison with independent registers discards most of the
+reduction in variance that comes from fixing the number of items. This
+motivates the regression adjustment (Section~\ref{sec:adjusted}), which
+is carried out for the denominator of Ertl's estimator.}\label{fig:na}
+\end{figure}
+
+\begin{remark}[Relation to earlier work]\label{rem:related}
+Gerin~\cite{G26} proved what are, to our
+knowledge, the first explicit deviation inequalities for this estimator
+at a fixed relative error:
+in the notation of this paper, and for $m$ a power of two,
+\begin{align*}
+\mathbb{P}\bigl(m^2/Z \le x n\bigr) &\le e^{-m\mathcal J(x)} &&(0 < x \le 1),\\
+\mathbb{P}\bigl(m^2/Z \ge y n\bigr) &\le e^{-m\mathcal J(y/2) + \delta_G} &&(y \ge 2),
+\end{align*}
+with $\mathcal J(x) = 1/x - 1 + \ln x$ and a correction
+$\delta_G \le (2/y + e^{-2})\,m^2/n$. (Gerin initialises the registers
+to $1$ and not to $0$; the proof applies unchanged to our convention.)
+The proof replaces $2^{-M_j}$ by a
+continuous variable at the cost of a factor $2$, so in terms of the
+estimator the bounds apply to $\varepsilon > 1 - \alpha_m \approx 0.28$
+for underestimation and $\varepsilon > 2\alpha_m - 1 \approx 0.44$ for
+overestimation; Section 4.2 of~\cite{G26} leaves the direct treatment of
+$2^{-M_j}$ open.
+
+Theorem~\ref{the:2} treats the discrete weight $2^{-M_j}$ directly:
+it covers all $\varepsilon > 0$, and at large loads its quadratic term
+has the rate suggested by the classical variance calculation for
+large $m$.
+Neither result contains the other: for underestimation by more than
+about $60\%$ ($\varepsilon \gtrsim 0.6$) the exponent of~\cite{G26} is the
+larger one (Figure~\ref{fig:rates}). Table~\ref{tab:gerin} compares the
+two at four deviations. Other related work is discussed in
+Section~\ref{sec:intro}.
+\end{remark}
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lll}\toprule
+event & \cite{G26}, Theorem 4 & Theorem~\ref{the:2} \\ \midrule
+$E \ge 2n$ & $1.6\cdot10^{-3}$ & $2.2\cdot10^{-6}$ \\
+$E \le n/2$ & $9.4\cdot10^{-5}$ & $2.9\cdot10^{-8}$ \\
+$E \ge 1.1n$ & --- & $0.58$ \\
+$E \le 0.9n$ & --- & $0.61$ \\
+\bottomrule\end{tabular}
+\caption{Upper bounds on four tail probabilities of the raw estimator
+with $m = 128$, $n = 10^9$ and the standard constant. A dash means that
+the deviation is outside the range covered by the result. For the last
+two events~\cite{G26} reports simulated frequencies of about $0.14$ and
+$0.13$. Where both results apply, the bound of Theorem~\ref{the:2} is
+smaller by about three orders of magnitude; at deviations of $10\%$ it
+is four to five times the simulated frequency.}\label{tab:gerin}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{fig2_rate_functions.pdf}
+\caption{Exponent per register, $-\ln(\text{bound})/m$, of the bounds for
+the raw estimator at large $n/m$, against the Gaussian rate
+$\varepsilon^2/(2\beta^2)$. A larger exponent is a stronger bound. The
+bounds of~\cite{G26} start at $\varepsilon \approx 0.44$ for
+overestimation and $\varepsilon \approx 0.28$ for underestimation, and
+have the larger exponent for underestimation by more than about
+$60\%$.}\label{fig:rates}
+\end{figure}
+
+\begin{remark}[The original algorithm]\label{rem:original}
+The original HyperLogLog algorithm~\cite{FFGM07} returns $L$ instead of $E$ when
+$E \le 5m/2$ and $C_0 > 0$. If $n \ge 5m$ and $\varepsilon \le 1/2$ then
+$\{E \le 5m/2\} \subset \{E \le n/2\} \subset \{E \le (1-\varepsilon)n\}$,
+so the event that the algorithm's output is off by $\varepsilon n$ or more
+is contained in $\{|E - n| \ge \varepsilon n\}$, and Corollary~\ref{cor:2} applies
+unchanged. (This is the algorithm without the large-range correction
+of~\cite{FFGM07}, which is designed for 32-bit hash values.) For
+$n < 5m$, Theorems~\ref{the:2} and~\ref{the:3} give bounds for $E$ and $L$
+separately. The output is one of the two, so the probability that it is
+off by a given amount is at most the sum of the two bounds; we give no
+sharper analysis of the switch in the range around
+$n \approx 5m/2$, where the raw estimator is biased by a few percent.
+\end{remark}
+
+\begin{remark}[Finite hash width]\label{rem:width}
+Real registers hold $\min(M_j, q+1)$ for some cap $q$ (with a 64-bit
+hash and $m = 2^p$, $q = 64 - p$). The capped and uncapped sketches
+differ only if some item has rank above $q+1$, which has probability at
+most $n2^{-(q+1)}$. Hence each probability bound of
+Theorems~\ref{the:1}--\ref{the:3} and Corollary~\ref{cor:2}, with its
+constants computed for the uncapped model, holds for the capped sketch
+after $n2^{-(q+1)}$ is added to its right-hand side. Proposition~\ref{pro:1}
+gives a sharper, deterministic statement for Ertl's estimator.
+\end{remark}
+
+\begin{remark}[What is and is not covered]\label{rem:scope}
+Merged sketches are covered: the sketch of a union is the sketch of its
+distinct items. The first half of the paper does not cover estimators
+other than the raw one and linear counting, in particular the
+bias-corrected estimator of HyperLogLog++ and Ertl's maximum-likelihood
+estimator; Ertl's improved estimator is treated in
+Sections~\ref{sec:ertl}--\ref{sec:remarks2}. Hash functions that are not
+ideal are the subject of the next remark.
+\end{remark}
+
+\begin{remark}[Hash functions that can be implemented]\label{rem:hash}
+All results here assume an ideal hash function. For mixed tabulation hashing with alphabet $\Sigma$ and $d$
+derived characters, Dahlgaard et al.~\cite{DKRT15} compare HyperLogLog
+with the ideal model. If the number of items is at most $|\Sigma|/2$,
+the hash values of the items are fully random except with probability
+$O(|\Sigma|^{1-\lfloor d/2\rfloor})$ \cite[Theorem~1]{DKRT15}, so every
+bound of this paper holds with that term added, together with the
+allowance for the finite width of the hash values
+(Remark~\ref{rem:width} and Proposition~\ref{pro:1}). If $n > |\Sigma|/2$ and
+$m \le |\Sigma|/(4d\log|\Sigma|)$, their Theorem~3 (whose proof is only
+indicated there) compares the two models as follows. The probability of
+an estimate of at least $(1+\varepsilon)n$ is at most the probability of
+the same event under ideal hashing with
+$\lfloor(1+\varepsilon_\Sigma)n\rfloor$ items, and the probability of an
+estimate of at most $(1-\varepsilon)n$ is at most that with
+$\lceil(1-\varepsilon_\Sigma)n\rceil$ items, in both cases plus a term
+$\tilde O(|\Sigma|^{1-\lfloor d/2\rfloor})$; here $\varepsilon_\Sigma =
+O\bigl(\sqrt{\log|\Sigma|\,(\log\log|\Sigma|)^2/|\Sigma|}\bigr)$. The
+thresholds of the events stay those of the original cardinality $n$;
+only the number of items of the ideal model changes. The ideal model of
+this comparison has hash values of the same finite width, so the
+allowance of Remark~\ref{rem:width}, computed for that number of items,
+is to be added as well. That theorem is
+stated for the original HyperLogLog estimator, not for Ertl's, and its
+constants are not explicit. Combined with it, the bounds of the present
+paper for the raw estimator, applied with
+$\lfloor(1+\varepsilon_\Sigma)n\rfloor$ or
+$\lceil(1-\varepsilon_\Sigma)n\rceil$ items in place of $n$, give
+tail bounds for a hash function that can be implemented, up to these
+unspecified constants. A comparison of the same kind with explicit
+shifts in the number of items, for a related hashing scheme and for
+estimators that are monotone in the registers, is discussed
+in~\cite{A+24}.
+\end{remark}
+
+\begin{remark}[Small $n/m$]\label{rem:small}
+Theorem~\ref{the:2} holds for every $n$, but for $n \lesssim m$
+the centre $\tilde n$ is far from $n$ and $\kappa$ is large, so the bound
+gives limited information about the error relative to $n$. That is the
+range of linear counting (Theorem~\ref{the:3}) and the range for which
+Ertl's estimator was designed.
+\end{remark}
+
+\section{Ertl's estimator: results}\label{sec:ertl}
+
+The analysis of the raw estimator identifies the source of its bias at
+small loads (Remark~\ref{rem:missing}). Its centre
+involves the dyadic sum $F_1$ without its part $H_1$, the terms with
+$k < 0$ in~\eqref{eq:FGH}, and $H_1$ is not small unless $n/m$ is large
+(Figure~\ref{fig:constants}). Ertl's
+estimator~\cite{E17} adds to the denominator a term, computed from the
+number of empty registers, that restores the missing part. This half of the paper
+proves tail bounds for it.
+
+We give three kinds of bounds. For overestimation,
+Theorem~\ref{the:4} and Corollary~\ref{cor:3} provide explicit
+inequalities valid at every cardinality, with a choice between a
+smaller variance constant and a smaller prefactor (the factor in front
+of the exponential). For
+underestimation, Theorem~\ref{the:5} gives a bound at every cardinality
+that can be evaluated numerically. For $n \ge 8m$ the analysis
+simplifies and yields the closed-form two-sided bound of
+Corollary~\ref{cor:5}; a reader interested mainly in choosing the number
+of registers may go directly to that corollary.
+
+\subsection{The estimator}
+
+We keep the model of Section~\ref{sec:model}: an ideal hash function,
+$n \ge 1$ items, $m \ge 1$ registers, and ranks of unbounded size. Let
+$C_0$ be the number of empty registers and $\hat x = C_0/m$ their
+fraction. Ertl's correction is the function
+\[\varphi(x) = \sum_{k \ge 1} 2^{k-1} x^{2^k} \quad (0 \le x < 1), \qquad \varphi(1) = \infty,\]
+and the estimator is
+\[\hat E = \frac{\alpha_\infty\, m^2}{D}, \qquad D = Z + m\,\varphi(\hat x), \qquad \alpha_\infty = \frac{1}{2\ln 2},\]
+with $Z = \sum_j 2^{-M_j}$ as before. Since $n \ge 1$, at least one
+register is occupied, so $\hat x < 1$ and $D$ is finite. In~\cite{E17} the
+denominator is written $m\sigma(C_0/m) + \sum_{k \ge 1} C_k 2^{-k}$ with
+$\sigma(x) = x + \varphi(x)$, where $C_k$ is the number of registers equal
+to $k$; this is the same number, because
+$Z = C_0 + \sum_{k\ge1} C_k 2^{-k}$. Registers of finite width, as in any
+implementation, are treated in Proposition~\ref{pro:1}.
+
+A first observation is that $\varphi \ge 0$, so $D \ge Z$ and
+\[\hat E \le \frac{\alpha_\infty\, m^2}{Z}.\]
+Theorem~\ref{the:2} with $\alpha = \alpha_\infty$ therefore bounds the
+overestimation of $\hat E$ at once, with no factor in front of the
+exponential. Its centre and
+its constants, however, are those of the raw estimator: the uniform
+constants of Corollary~\ref{cor:1} need $n \ge 5m$, and at small loads
+the centre is far from $n$. A bound that is useful at every load needs
+a different analysis, and the lower tail needs one in any case.
+
+The role of $\varphi$ is the following. The raw estimator is biased at
+small loads because the sum $Z$ lacks the terms of the dyadic sum with
+negative index $k$ (Remark~\ref{rem:missing}). The term
+$m\varphi(\hat x)$ estimates the missing part from the fraction of empty
+registers; this is Ertl's derivation~\cite[Sections~3 and~4]{E17}. To see
+the connection, suppose for a moment that the registers are
+independent, each receiving a Poisson number of items with mean
+$\lambda$. A register is then empty with probability
+$x_0 = e^{-\lambda}$, and by the definition of $\varphi$ and a short
+computation (Lemma~\ref{lem:8} below), with $G_1$ and $H_1$ the two
+parts of the dyadic sum $F_1$ defined in~\eqref{eq:FGH},
+\[\lambda\,\varphi(x_0) = \frac12\sum_{k \ge 1} (\lambda 2^k)\,e^{-\lambda 2^k} = \frac12 H_1(\lambda),
+\qquad\text{while}\qquad \lambda\,\mathbb{E}\bigl[2^{-M_j}\bigr] = \frac12 G_1(\lambda).\]
+So at the mean value of the fraction of empty registers the correction
+supplies exactly the missing terms: the mean of $2^{-M_j}$ plus the
+correction is $F_1(\lambda)/(2\lambda)$, where $F_1$ is the full dyadic
+sum of Lemma~\ref{lem:5}. Now $F_1$ equals $1/\ln 2$ up to a relative
+$10^{-5}$ for \emph{every} $\lambda > 0$. That is why no range of
+cardinalities needs a separate treatment, and why the normalising
+constant is $\alpha_\infty$ for every $m$.
+
+\subsection{The method in brief, and the two summands}\label{sec:adjusted}
+
+Throughout, $\lambda = n/m$, $u_k = \lambda 2^{-k}$ and
+$x_0 = e^{-\lambda}$. The statements below contain constants that are
+moments of two random variables. To say what these variables are we
+must first describe the method; the proofs are in
+Sections~\ref{sec:poisson}--\ref{sec:proof4}.
+
+\paragraph{The Poisson model and the regression adjustment.} In the
+model of Section~\ref{sec:model} the registers are dependent, because
+they share exactly $n$ items. Consider instead $m$ \emph{independent}
+registers, each of which receives a Poisson number of items with mean
+$\lambda$; we call this the \emph{Poisson model}
+(Section~\ref{sec:poisson} gives the formal definition). The total
+number of items $N$ is then a Poisson variable with mean $n$, and given
+$N = n$ the registers have exactly the law of the original model. We
+write $\mathbb{P}_n$ for probabilities in the model with exactly $n$
+items when the distinction matters.
+
+Independence has a cost. The total number $N$ now fluctuates, whereas
+in the original problem it is fixed at $n$, and for small loads this
+extra variation is larger than the fluctuations we want to bound. The
+remedy is the following. Let $S$ be a statistic of the registers. On the
+event $\{N = n\}$ the statistics
+\[S \qquad\text{and}\qquad S + \theta\,(N - n)\]
+agree for every real $\theta$, so we are free to apply a concentration
+inequality to the second one, with $\theta$ chosen to make its variance
+small. The best choice subtracts from $S$ its linear regression on $N$.
+This is the \emph{regression adjustment}. When $S$ is a sum of
+contributions of the registers, so is the adjusted statistic, because
+$N$ is the sum of the numbers of items of the registers; the summands
+stay independent.
+
+\paragraph{The linearised summand.} The denominator $D$ is not a sum
+over the registers, because of the term $m\varphi(\hat x)$. Replacing
+the correction $\varphi$ by its tangent at $x_0$, the mean of $\hat x$ in
+the Poisson model, turns $D$ into a sum. Let $(N_1, M_1)$ be the number
+of items and the value of one register of the Poisson model. The
+contribution of that register to the sum is the \emph{linearised
+summand}
+\[V = 2^{-M_1} + \varphi'(x_0)\bigl(\mathbf 1\{M_1 = 0\} - x_0\bigr) + \varphi(x_0).\]
+Because $\varphi$ is convex, its tangent lies below it, so the sum of the
+linearised summands is a lower bound for $D$. A lower bound on the
+denominator is what a bound on overestimation needs.
+
+\paragraph{The adjusted summand.} Applying the regression adjustment to
+the sum of the linearised summands changes each of them into
+$V + \theta\,(N_1 - \lambda)$. The coefficient that minimises the
+variance of this variable is denoted by $\theta^\ast$; thus
+$-\theta^\ast$ is the coefficient of the linear regression of $V$ on
+$N_1$. For an \emph{adjustment fraction} $t \in [0, 1]$ the
+\emph{adjusted summand} is
+\[U_t = V + t\,\theta^\ast(N_1 - \lambda).\]
+The choice $t = 0$ is no adjustment and $t = 1$ is the full adjustment.
+Only these two values are used in the corollaries; intermediate values
+cost nothing in the proof. The constants below are the mean of $V$, the
+variance of $U_t$ divided by the square of that mean, and a bound for
+how far $U_t$ can fall below its mean, in units of the mean.
+Lemma~\ref{lem:8b} derives the formulas.
+
+\paragraph{Dyadic sums.} The formulas involve the dyadic sums $F_r$,
+$G_r$ and $H_r$ of~\eqref{eq:FGH} for $r = 1, 2$. The part $G_r$ comes
+from the ranks that a register can hold, and $H_r$ from the correction
+$\varphi$. By Lemma~\ref{lem:5},
+$F_r = \Gamma(r)(1 + \omega_r(\lambda))/\ln 2$ with
+$|\omega_1| \le 9.9\cdot 10^{-6}$ and $|\omega_2| \le 9.02\cdot10^{-5}$.
+All constants of this half of the paper, and the ratio $n^\ast/n$, are
+functions of $\lambda$ alone.
+
+\paragraph{Mean, centre and adjustment coefficient.} The first three
+quantities are
+\begin{equation}\label{eq:centre}
+T = \mathbb{E}[V] = \frac{F_1}{2\lambda}, \qquad
+n^\ast = \frac{\alpha_\infty\, m}{T} = \frac{n}{1 + \omega_1(\lambda)}, \qquad
+\theta^\ast = \frac{F_2}{2\lambda^2}.
+\end{equation}
+The \emph{centre} $n^\ast$ plays the role that $\tilde n$ played for the
+raw estimator: it is what $\hat E$ becomes when the denominator is
+replaced by $mT$. It is not the mean of $\hat E$, and the results below
+do not say that $\hat E$ is unbiased (for $n = m = 1$ its mean is
+infinite); they say that $\hat E$ is close to $n^\ast$ with high
+probability. Note that
+\[\Bigl|\frac{n^\ast}{n} - 1\Bigr| \le 10^{-5} \qquad\text{for all } n, m \ge 1.\]
+
+\paragraph{Variance and scale constants.} Without adjustment, the
+variance constant $\beta_E^2 = \operatorname{Var}(V)/T^2$ and the scale
+constant $\kappa_E = (T - \inf V)/T$ are
+\begin{equation}\label{eq:betaE}
+\begin{aligned}
+\beta_E^2 &= \frac{3G_2 - G_1^2 + H_2^2\,(e^\lambda - 1)/\lambda^2 + 4H_2\,\bigl(1 - G_1/(2\lambda)\bigr)}{F_1^2},\\
+\kappa_E &= \frac{G_1 + H_2/\lambda}{F_1}
+\end{aligned}
+\end{equation}
+(the subscript $E$ refers to Ertl's estimator). In the numerator of
+$\beta_E^2$, the terms $3G_2 - G_1^2$ come from the variance of
+$2^{-M_1}$, the term with $H_2^2$ from the variance of the indicator of
+an empty register, and the term with $4H_2$ from their covariance. For
+an adjustment fraction $t \in [0, 1]$
+\begin{equation}\label{eq:betat}
+\beta_t^2 = \frac{\operatorname{Var}(U_t)}{T^2} = \beta_E^2 - t(2-t)\,\frac{F_2^2}{\lambda F_1^2}, \qquad
+\kappa_t = \kappa_E + t\,\frac{F_2}{F_1}\Bigl(1 - \frac1\lambda\Bigr).
+\end{equation}
+We write $\beta_f^2 = \beta_1^2$ and
+$\kappa_f = \kappa_1 = (G_1 + F_2 - G_2/\lambda)/F_1$ for the fully adjusted
+constants (the subscript $f$ stands for ``full''). The scale constant
+$\kappa_t$ bounds how far the adjusted summand can fall below its mean:
+$U_t \ge T(1 - \kappa_t)$. Thus $\beta_E^2$ is the squared coefficient of variation of
+one summand when the registers are independent, that is, when the
+number of items fluctuates. The regression adjustment subtracts the
+part of this variance that is due to that fluctuation, which is exactly
+$F_2^2/(\lambda F_1^2)$ when $t = 1$; this is $1/\lambda$ up to a
+relative error of order $10^{-4}$. The difference between $\beta_E^2$
+and $\beta_f^2$ is therefore small at large loads, while at small loads
+$\beta_E^2$ grows like $1/\lambda$ and $\beta_f^2$ stays bounded
+(Table~\ref{tab:constants}, Figure~\ref{fig:ertlvar}).
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lcccccccc}
+\toprule
+$n/m$ & 0.01 & 0.1 & 0.5 & 1 & 2 & 5 & 10 & 100 \\
+\midrule
+$\beta_E^2$ & 100.5 & 10.51 & 2.567 & 1.617 & 1.203 & 1.081 & 1.080 & 1.079 \\
+$\beta_f^2$ & 0.502 & 0.516 & 0.567 & 0.617 & 0.703 & 0.881 & 0.980 & 1.069 \\
+$\kappa_f$ & 1.005 & 1.045 & 1.201 & 1.353 & 1.556 & 1.800 & 1.900 & 1.990 \\
+\bottomrule
+\end{tabular}
+\caption{Variance and scale constants for Ertl's estimator at selected
+loads. The first two rows are the variance constant without and with
+the regression adjustment; the reduction is greatest at small loads.
+With the adjustment the variance constant rises from about $1/2$ to
+about $3\ln 2 - 1$ as the load grows, and the scale constant from $1$ to
+$2$.}\label{tab:constants}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.75\textwidth]{fig6_ertl_variance_constant.pdf}
+\caption{Ertl's estimator: the constants $\beta_E^2$ (no adjustment; it
+leaves the plotted range below a load of about $0.5$) and $\beta_f^2$
+(full adjustment) of Theorem~\ref{the:4}, and the simulated value of
+$m\operatorname{Var}(\hat E)/n^2$ for $m = 1024$, about $200\,000$
+sketches per point. The simulated values follow the adjusted constant
+and not the unadjusted one. The dotted lines mark $1/2$ and
+$3\ln 2 - 1$.}\label{fig:ertlvar}
+\end{figure}
+
+\subsection{Poisson windows}\label{sec:windows}
+
+To return from the Poisson model to the model with $n$ items, the proof
+conditions on the value of $N$. Conditioning on the single value
+$N = n$ divides the bound by $\mathbb{P}(N = n)$, which is of order
+$1/\sqrt n$. For an event that is monotone in the registers one can
+instead condition on $N$ lying in an interval $[n, n+w]$ or $[n-w, n]$,
+which we call a \emph{window} of width $w$; the bound is then divided
+by the probability of the window, which is larger. This quotient is the
+prefactor of our bounds. Let $N$ be a Poisson variable with mean $n$.
+For an integer $w \ge 0$ or $w = \infty$ put
+\[\pi^+_{n,w} = \mathbb{P}(n \le N \le n + w), \qquad \pi^-_{n,w} = \mathbb{P}(n - w \le N \le n).\]
+Thus $w = 0$ is the single point $N = n$, and $w = \infty$ is the
+half-line $N \ge n$ or $N \le n$. By Lemma~\ref{lem:7},
+\[\pi^\pm_{n,0} \ge \frac{1}{e\sqrt n}, \qquad \pi^\pm_{n,\infty} \ge \frac12, \qquad
+\pi^\pm_{n,w} \ge \frac{3}{10} \ \text{ for } w = \lceil 2\sqrt n\,\rceil - 1.\]
+
+\subsection{Overestimation}
+
+\begin{theorem}[Overestimation]\label{the:4}
+Let $n, m \ge 1$, $t \in [0,1]$,
+$w \in \{0, 1, 2, \dots\} \cup \{\infty\}$ with $w < \infty$ if $t > 0$, and
+$\varepsilon > 0$. Put
+\[\varepsilon_w = \frac{\varepsilon}{1+\varepsilon} - t\,\frac{F_2}{F_1}\,\frac{w}{n}
+\qquad (\text{the last term is } 0 \text{ if } t = 0).\]
+
+If $\varepsilon_w > 0$ then
+\[\mathbb{P}_n\bigl(\hat E \ge (1+\varepsilon)\,n^\ast\bigr) \le
+\frac{1}{\pi^+_{n,w}}\exp\Bigl(-\frac{m\,\varepsilon_w^2}{2\,(\beta_t^2 + \kappa_t\,\varepsilon_w/3)}\Bigr).\]
+
+For $w = 0$ the exponent is
+$m\varepsilon^2 / \bigl(2(1+\varepsilon)((1+\varepsilon)\beta_t^2 + \kappa_t\varepsilon/3)\bigr)$,
+the form of Theorem~\ref{the:2}.
+\end{theorem}
+
+The theorem has two parameters, and each choice gives a valid bound.
+The adjustment fraction $t$ controls the variance constant: $t = 0$
+gives $\beta_E^2$ and $t = 1$ gives the smaller $\beta_f^2$. The window
+width $w$ controls the prefactor $1/\pi^+_{n,w}$ and the deviation
+$\varepsilon_w$ that enters the exponent. The adjustment is exact only
+at $N = n$; on a wider window it is off by up to $t\theta^\ast w$, and
+this is what is subtracted in $\varepsilon_w$. A single point ($w = 0$)
+has the prefactor
+$1/\pi^+_{n,0} \le e\sqrt n$ and leaves the deviation unchanged. A
+window of width about $2\sqrt n$ has a constant prefactor but reduces
+the deviation $\varepsilon/(1+\varepsilon)$ by about $2t/\sqrt n$. The
+whole half-line ($w = \infty$) has the prefactor $2$ but is available
+only without adjustment. The combinations that are useful in practice
+are the three parts of the next corollary, which also replaces the
+constants by numbers.
+
+\begin{corollary}[Overestimation, every $n$]\label{cor:3}
+For all $\lambda > 0$:
+$\beta_f^2 \le 1.08$ and $\kappa_f \le 2.0002$; for $\lambda \ge 5$:
+$\beta_E^2 \le 1.083$ and $\kappa_E \le 1.001$. Hence for all
+$n, m \ge 1$ and $\varepsilon > 0$:
+
+\begin{enumerate}
+\item[(a)] (full adjustment, conditioning on $N = n$)
+\[\mathbb{P}_n\bigl(\hat E \ge (1+\varepsilon)n^\ast\bigr) \le e\sqrt n\,\exp\Bigl(-\frac{m\,\varepsilon^2}{2(1+\varepsilon)\bigl(1.08\,(1+\varepsilon) + 0.667\,\varepsilon\bigr)}\Bigr);\]
+\item[(b)] (full adjustment, window of width about $2\sqrt n$) with
+$\eta = \varepsilon/(1+\varepsilon) - 2.01/\sqrt n$, if $\eta > 0$,
+\[\mathbb{P}_n\bigl(\hat E \ge (1+\varepsilon)n^\ast\bigr) \le \frac{10}{3}\exp\Bigl(-\frac{m\,\eta^2}{2\,(1.08 + 0.667\,\eta)}\Bigr);\]
+\item[(c)] (no adjustment, half-line) if $n \ge 5m$,
+\[\mathbb{P}_n\bigl(\hat E \ge (1+\varepsilon)n^\ast\bigr) \le 2\exp\Bigl(-\frac{m\,\varepsilon^2}{2(1+\varepsilon)\bigl(1.083\,(1+\varepsilon) + 0.334\,\varepsilon\bigr)}\Bigr).\]
+\end{enumerate}
+\end{corollary}
+
+The three parts correspond to three choices of the parameters of
+Theorem~\ref{the:4}:
+\begin{center}
+\begin{tabular}{lllll}
+\toprule
+part & $t$ & $w$ & prefactor & effect \\
+\midrule
+(a) & $1$ & $0$ & $e\sqrt n$ & full reduction of the variance constant \\
+(b) & $1$ & $\lceil 2\sqrt n\,\rceil - 1$ & $10/3$ & deviation reduced by $2.01/\sqrt n$ \\
+(c) & $0$ & $\infty$ & $2$ & unadjusted variance constant; $n \ge 5m$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each part that applies bounds the same probability, so for numerical
+use one may take the smallest of the applicable right-hand sides. The
+numbers $0.667$ and $0.334$ are upper bounds for $\kappa_f/3$ and
+$\kappa_E/3$. The letter $\eta$ in part (b), here and in later
+statements, denotes a deviation that has been reduced by an explicit
+small amount.
+
+Part (a)
+is sub-Gaussian in $m$ at every cardinality, with a prefactor that is at
+most $e\sqrt m$ when $n \le m$. The prefactor $e\sqrt n$ is an upper bound
+for $1/\mathbb{P}(N = n)$, the price of conditioning on a single value of
+the Poisson number of items; we expect that it is not needed
+(Remark~\ref{rem:prefactor}). In the exponent it costs
+$1 + \tfrac12\ln n$, which is about $7.9$ for $n = 10^6$, so part (a) is
+informative roughly when $m\varepsilon^2/2.2$ exceeds that amount. Part (c) is the analogue of
+Theorem~\ref{the:2} for $n \ge 5m$, with a prefactor $2$ in place of
+$1$ and a centre that needs no normalising constant depending on $m$.
+
+The constant $\beta_f^2$ is about $1/2$ for small $\lambda$ and about
+$3\ln 2 - 1 \approx 1.0794$ for large $\lambda$. It is not exactly
+monotone and has no limit at either end, because of oscillations of
+relative order $10^{-4}$ in $\log_2\lambda$: as $\lambda \to \infty$ it
+differs from $3F_2/F_1^2 - 1$ by a vanishing amount, and as
+$\lambda \to 0$ from $\tfrac12(F_2/F_1)^2$, by~\eqref{eq:betaf}; neither
+function is constant (Remark~\ref{rem:osc}). In simulation with $m = 1024$,
+$m\operatorname{Var}(\hat E)/n^2$ is close to $\beta_f^2$
+(Figure~\ref{fig:ertlvar}, Remark~\ref{rem:betaf}).
+
+\subsection{Underestimation}
+
+The two tails require different uses of convexity. To bound
+overestimation we need a lower bound on the denominator
+$D = Z + m\varphi(\hat x)$, and a tangent to the convex function $\varphi$
+provides one on its whole domain. For underestimation we need an upper
+bound, and a chord of $\varphi$ lies above $\varphi$ only between its
+endpoints. We therefore choose an interval $[a, x_1]$ for the fraction
+$\hat x$ of empty registers. Outside it we bound the probability of the
+exceptional event directly; inside it we replace $\varphi$ by its chord,
+which again reduces the problem to a sum over registers. Widening the
+interval makes the exceptional event less likely but makes the chord a
+worse approximation, and the theorem lets the endpoints be chosen to
+balance the two.
+
+There is also a genuine difference between the tails. Consider a sketch
+with $n = 2$ items and many registers. With probability $1/m$ the two
+items share a register, and then the sketch looks like that of a single
+item and the estimate is close to $1$: an error of about $50\%$ with a
+probability that decays only like $1/m$. So for small $n$ the lower
+tail is not sub-Gaussian in $m$ uniformly in $n$
+(Remark~\ref{rem:poisson}), and the exponent below has a linear term
+whose size depends on the load.
+
+The statement has four parameters: the endpoints $a < x_1$ of the
+chord, a coefficient $\theta \ge 0$ for the adjustment, and a window
+width $w$ as in Theorem~\ref{the:4}. The variable $U$ in it is the
+analogue of the adjusted summand $U_t$ of Section~\ref{sec:adjusted},
+with the tangent at $x_0$ replaced by the chord over $[a, x_1]$. Its
+coefficient $\theta$ is left free, because the best one depends on the
+chord. As before, $(N_1, M_1)$ denotes one register of the Poisson
+model: $N_1$ is Poisson with mean $\lambda$ and $M_1$ is the largest of
+$N_1$ independent ranks. We use the convention $\theta w = 0$ when
+$\theta = 0$ and $w = \infty$.
+
+\begin{theorem}[Underestimation]\label{the:5}
+Let $n, m \ge 1$, $0 \le a < x_1 < 1$, $\theta \ge 0$, and
+$w \in \{0, 1, 2, \dots\} \cup \{\infty\}$ with $w < \infty$ if $\theta > 0$. Let
+\begin{align*}
+\rho &= \frac{\varphi(x_1) - \varphi(a)}{x_1 - a}, \qquad
+h(k) = 2^{-k} + \rho\,(\mathbf 1\{k = 0\} - a) + \varphi(a),\\
+U &= h(M_1) + \theta\,(N_1 - \lambda).
+\end{align*}
+\begin{enumerate}
+\item[(i)] (Chernoff form) Let $\Lambda(s) = \ln \mathbb{E}\,e^{sU}$. Then for
+$0 < \varepsilon < 1$
+\begin{align*}
+\mathbb{P}_n\bigl(\hat E \le (1-\varepsilon)\,n^\ast\bigr)
+&\le \mathbb{P}_n(C_0 > m x_1) + \mathbb{P}_n(C_0 < m a) \\
+&\quad + \frac{1}{\pi^-_{n,w}}\,\inf_{s \ge 0}\exp\Bigl(-s\Bigl(\frac{mT}{1-\varepsilon} - \theta w\Bigr) + m\Lambda(s)\Bigr).
+\end{align*}
+\item[(ii)] (Bernstein form) Define $\Delta$ by
+$\mathbb{E}[U] = T(1+\Delta)$, let $v = \operatorname{Var}(U)$, and let
+$c_\ast > 0$ be a constant such that
+\[\mathbb{E}\bigl(U - \mathbb{E}U\bigr)_+^q \le \tfrac12\, q!\,v\,c_\ast^{\,q-2} \qquad\text{for all integers } q \ge 3.\]
+Put $\varepsilon_c = \varepsilon/(1-\varepsilon) - \Delta - \theta w/(mT)$. If
+$\varepsilon_c > 0$, the last term in (i) is at most
+\[\frac{1}{\pi^-_{n,w}}\exp\Bigl(-\frac{m\,\varepsilon_c^2}{2\,\bigl(v/T^2 + (c_\ast/T)\,\varepsilon_c\bigr)}\Bigr).\]
+\end{enumerate}
+\end{theorem}
+
+The first two terms in (i) are the probabilities that the fraction of
+empty registers leaves the interval of the chord; they are bounded in
+Lemma~\ref{lem:10} when $m \ge 2$. (If $m = 1$ there is no empty
+register, so the first is $0$, and the second is $0$ if $a = 0$ and $1$
+otherwise.) The function $\Lambda$ is an explicit series
+(Section~\ref{sec:under}), so the infimum can be computed numerically.
+The scripts that accompany the paper (see ``Code and data'' at the end)
+do this, and Figure~\ref{fig:ertltails} shows the result. The theorem
+holds for any choice of the interval; Remark~\ref{rem:chord} says how we
+choose it. In form (ii) the subscript of $\varepsilon_c$ stands for
+``chord'', and such a constant $c_\ast$ always exists, because $U$ has
+all exponential moments. The number $\Delta$ measures the relative
+increase of the mean caused by replacing $\varphi$ by its chord: when
+$a \le x_0 \le x_1$ it is nonnegative, and for a fixed load it is of
+second order in the length of the interval. Form (ii) shows the shape
+of the bound; we do not compute $c_\ast$ in general, and the numerical
+evaluations use form (i).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{fig7_ertl_tail_probabilities.pdf}
+\caption{Ertl's estimator, $m = 1024$, at the loads $n/m = 0.5$ (top) and
+$n/m = 8$ (bottom): simulated probabilities of deviations from the
+centre $n^\ast$. Left: the smallest of the bounds of Theorem~\ref{the:4}
+for the three choices of $(t, w)$ in Corollary~\ref{cor:3}, with the
+exact constants. Right: Theorem~\ref{the:5}(i), minimised over the
+chords and the three choices of $(\theta, w)$ described in
+Remark~\ref{rem:chord}. Where it applies, Corollary~\ref{cor:5} is shown
+after conversion from deviations about $n$ to deviations about $n^\ast$.
+The dotted curve is the normal approximation with variance
+$\beta_f^2/m$, which is not a bound. Simulated points with fewer than ten events are not shown. The bounds
+are loosest at small deviations, where the prefactor
+(Remark~\ref{rem:prefactor}) matters most.}\label{fig:ertltails}
+\end{figure}
+
+When $n \ge 8m$, empty registers are rare, the chord can be taken
+over $[0, 1/16]$, and everything becomes explicit. The next corollary
+uses no adjustment ($\theta = 0$, $w = \infty$), like
+Corollary~\ref{cor:3}(c).
+
+\begin{corollary}[Underestimation, $n \ge 8m$]\label{cor:4}
+If $n \ge 8m$,
+$0 < \varepsilon < 1$ and $\eta = \varepsilon/(1-\varepsilon) - 2.35\cdot10^{-4} > 0$, then
+\[\mathbb{P}_n\bigl(\hat E \le (1-\varepsilon)\,n^\ast\bigr) \le
+2\exp\Bigl(-\frac{m\,\eta^2}{2\,(1.0851 + 3.145\,\eta)}\Bigr) + \exp\Bigl(-\frac{m\,(\lambda - 3.78)}{16}\Bigr).\]
+\end{corollary}
+
+The first term controls the fluctuations of the denominator with
+$\varphi$ replaced by its chord; the second accounts for a fraction of
+empty registers above $1/16$. The second term is the reason for the
+threshold $8m$, where Corollary~\ref{cor:3}(c) needed only $5m$: it is
+small only when $\lambda$ is well above $3.78$, and at $\lambda = 8$ it
+is $e^{-0.26375\,m}$.
+Combining the two with the overestimation bound of
+Corollary~\ref{cor:3}(c), and allowing for the displacement of $n^\ast$
+from $n$, gives a two-sided guarantee about $n$.
+
+\begin{corollary}[Two-sided bound, $n \ge 8m$]\label{cor:5}
+Let $n \ge 8m$ and
+$b = 2.5\cdot10^{-4}$. For $b \le \varepsilon < 1$,
+\[\mathbb{P}_n\bigl(|\hat E - n| \ge \varepsilon n\bigr) \le
+5\exp\Bigl(-\frac{m\,(\varepsilon - b)^2}{2.2\,(1 + 1.45\,\varepsilon)^2}\Bigr).\]
+\end{corollary}
+
+Compare Corollary~\ref{cor:2}: there $b = 1.08/m + 3\cdot10^{-4}$, the constant
+$\alpha_m$ depends on $m$, and $m$ must be a power of two at least $64$.
+Corollary~\ref{cor:5} uses the fixed constant $\alpha_\infty$ and imposes no
+restriction on $m$, at the cost of the stronger assumption on the load
+and of a larger prefactor. As before, the corollary gives a sufficient
+number of registers: for $b < \varepsilon < 1$ and $0 < \delta < 1$, any
+$m$ with
+\[m \ge \frac{2.2\,(1+1.45\,\varepsilon)^2}{(\varepsilon - b)^2}\,\ln\frac{5}{\delta}\]
+gives relative error below $\varepsilon$ with probability at least
+$1 - \delta$, provided that $n \ge 8m$. For $\varepsilon = 5\%$ and
+$\delta = 1\%$ the condition holds for $m \ge 6354$; the corresponding
+number for the raw estimator was $5346$, which had to be rounded up to
+the power of two $8192$.
+
+\subsection{Registers of finite width}
+
+Implementations store $\min(M_j, q+1)$ in a few bits, and Ertl's
+estimator has a second correction term for the registers that have
+reached the cap. The next proposition is a deterministic bound on the
+difference between the reciprocals of the two estimates: for every
+outcome, the cap changes the reciprocal by a negligible amount. The bounds above
+then apply to the estimator as implemented after a small, explicit
+change of the thresholds.
+
+Let $q \ge 0$ be an integer and let the registers hold
+$\min(M_j, q+1)$. Write $C_k$ for the number of registers equal to $k$
+and $C'$ for the number that have reached the cap $q+1$. The estimator
+of~\cite{E17} for such registers is $\hat E_q = \alpha_\infty m^2/D_q$
+with
+\begin{equation}\label{eq:Dq}
+\begin{aligned}
+D_q &= m\bigl(\hat x + \varphi(\hat x)\bigr) + \sum_{k=1}^{q}C_k2^{-k} + m\,\tau(1 - C'/m)\,2^{-q},\\
+\tau(x) &= \frac13\Bigl(1 - x - \sum_{k\ge1}\bigl(1 - x^{2^{-k}}\bigr)^2\,2^{-k}\Bigr).
+\end{aligned}
+\end{equation}
+
+\begin{proposition}[Registers of finite width]\label{pro:1}
+Let $\hat E_q$ be the estimator defined by~\eqref{eq:Dq}, with
+$\hat E_q = +\infty$ and $1/\hat E_q = 0$ if every register has reached
+$q+1$. Then, for every outcome,
+\[\Bigl|\frac{1}{\hat E_q} - \frac{1}{\hat E}\Bigr| \le \frac{1}{\alpha_\infty\, m\, 2^{\,q+1}}.\]
+\end{proposition}
+
+Write $d_q = 1/(\alpha_\infty m 2^{q+1})$ for the right-hand side. The
+proposition gives, for every threshold $y > 0$,
+\[\{\hat E_q \ge y\} \subset \Bigl\{\hat E \ge \frac{y}{1 + yd_q}\Bigr\},
+\qquad
+\{\hat E_q \le y\} \subset \Bigl\{\hat E \le \frac{y}{1 - yd_q}\Bigr\}
+\quad (yd_q < 1).\]
+So each bound for $\hat E$ yields one for $\hat E_q$ with the threshold
+moved by the relative amount $yd_q/(1+yd_q)$ or $yd_q/(1-yd_q)$, which
+is about $yd_q$ when $yd_q$ is small.
+
+The comparison is between reciprocals, and it has to be: if the
+registers are narrow all of them can reach the cap, and then
+$\hat E_q = +\infty$ while $\hat E$ is finite. In practice the change is
+negligible. Since $\hat E/\hat E_q - 1 = \hat E\,(1/\hat E_q - 1/\hat E)$, on the event
+$\hat E \le 2n$ this gives $|\hat E/\hat E_q - 1| \le n/(\alpha_\infty m 2^{q})$.
+With a 64-bit hash, $m 2^{q} = 2^{64}$, and the right-hand side is below
+$10^{-7}$ for $n \le 10^{12}$.
+
+\section{Ertl's estimator: the Poisson model}\label{sec:poisson}
+
+The proofs for Ertl's estimator take up
+Sections~\ref{sec:poisson}--\ref{sec:finite}. This section introduces the
+model with independent registers and the lemma that transfers bounds
+from it to the model with $n$ items. Section~\ref{sec:onepoisson}
+computes the mean, the variance and the lower bound of the adjusted
+summand.
+Section~\ref{sec:proof4} proves Theorem~\ref{the:4},
+Section~\ref{sec:uniform} bounds the constants uniformly in the load,
+Section~\ref{sec:under} treats underestimation and
+Section~\ref{sec:finite} registers of finite width.
+
+\paragraph{The strategy, and a comparison with the first half.}
+Section~\ref{sec:adjusted} described the method: make the registers
+independent by letting the number of items be Poisson, apply the
+regression adjustment, and return to $n$ items by conditioning on $N$.
+Conditioning on the single value $N = n$ costs a factor
+$1/\mathbb{P}(N = n)$, of order $\sqrt n$. For a monotone event one can
+condition instead on a window of values of $N$, which lowers the factor
+at the price of a shift in the deviation. Lemma~\ref{lem:7} makes this
+precise. Table~\ref{tab:methods} compares the resulting bounds with the
+negative-association argument of the first half. That argument has no
+prefactor and uses the moments of the model with exactly $n$ items,
+which is why we kept it for the raw estimator at $n \ge 5m$; but it
+cannot remove the variance that independence adds.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.36\textwidth}lp{0.18\textwidth}p{0.22\textwidth}}
+\toprule
+Method & Prefactor & Moments & Variance linear in $N$ \\
+\midrule
+Negative association & $1$ & model with $n$ items & kept \\
+Poisson model, half-line ($w = \infty$) & $2$ & Poisson model & kept \\
+Poisson model, adjustment, $N = n$ ($w = 0$) & $e\sqrt n$ & Poisson model & removed \\
+Poisson model, adjustment, window & $10/3$ & Poisson model & removed; deviation shifted \\
+\bottomrule
+\end{tabular}
+\caption{The two ways of handling the dependence between the registers.
+The last column refers to the part of the variance of the statistic
+that is explained by its linear regression on the random number of items
+$N$. ``Kept'' means that the variance constant of the bound is that of
+independent registers, which at small loads is much larger than the
+true one.}\label{tab:methods}
+\end{table}
+
+\paragraph{Definition.}
+In the \emph{Poisson model} $\mathcal P_\lambda$ the $m$
+registers are independent. Register $j$ receives $N_j$ items, where $N_j$
+is Poisson with mean $\lambda$, each item has an independent rank with
+$\mathbb{P}(R = k) = 2^{-k}$, and $M_j$ is the largest rank ($0$ if
+$N_j = 0$). Let $N = \sum_j N_j$, a Poisson variable with mean $m\lambda$.
+
+Given $N = k$, the vector $(N_1, \dots, N_m)$ is multinomial with $k$
+trials and equal cell probabilities, and the ranks are independent of
+it. So, given $N = k$, the registers have exactly their law
+$\mathbb{P}_k$ in the model with $k$ items, for every $\lambda$. From now on
+$\lambda = n/m$, so $N$ has mean $n$.
+
+A set $A$ of register vectors is \emph{increasing} if it is closed under
+raising registers, and \emph{decreasing} if its complement is increasing.
+Adding an item can only raise registers, so $k \mapsto \mathbb{P}_k(A)$ is
+nondecreasing for increasing $A$ and nonincreasing for decreasing $A$.
+
+\begin{lemma}[Transfer]\label{lem:7}
+Let $n \ge 1$ and $\lambda = n/m$, let $w \in \{0,1,\dots\}\cup\{\infty\}$ and let $B$ be
+an event of the Poisson model.
+
+\begin{itemize}
+\item[(i)] If $A$ is increasing and $\{(M_j) \in A\} \cap \{n \le N \le n+w\} \subset B$,
+then $\mathbb{P}_n(A) \le \mathcal P_\lambda(B)/\pi^+_{n,w}$.
+\item[(ii)] If $A$ is decreasing and $\{(M_j) \in A\} \cap \{n-w \le N \le n\} \subset B$,
+then $\mathbb{P}_n(A) \le \mathcal P_\lambda(B)/\pi^-_{n,w}$.
+\item[(iii)] $\pi^\pm_{n,0} \ge 1/(e\sqrt n)$; $\pi^\pm_{n,\infty} \ge 1/2$; and
+$\pi^\pm_{n,w} \ge 1/2 - n/(n + (w+1)^2)$, which is at least $3/10$ when
+$w + 1 \ge 2\sqrt n$.
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+(i) By the conditional law of the registers given $N = k$ and the
+monotonicity of $k \mapsto \mathbb{P}_k(A)$,
+\[\mathcal P_\lambda(B) \ge \sum_{k=n}^{n+w} \mathbb{P}(N = k)\,\mathbb{P}_k(A) \ge \mathbb{P}_n(A)\,\pi^+_{n,w}.\]
+
+(ii) is the same with the sum over $n - w \le k \le n$.
+
+(iii) $\pi^\pm_{n,0} = e^{-n}n^n/n!$, and $n! \le e\sqrt n\,(n/e)^n$ for
+$n \ge 1$. The integer $n$ is a median of the Poisson law with mean $n$,
+that is $\mathbb{P}(N \ge n) \ge 1/2$ and $\mathbb{P}(N \le n) \ge 1/2$.
+Indeed, by~\cite{C94} the median $\mathrm{med}_k$ of the Gamma law with shape
+$k+1$ and scale $1$ satisfies $k + 2/3 < \mathrm{med}_k \le k + \ln 2$ for every
+integer $k \ge 0$, and $\mathbb{P}(N \le k)$ is the probability that
+such a Gamma variable exceeds $n$. Taking $k = n$ gives
+$\mathbb{P}(N \le n) > 1/2$, and taking $k = n - 1$ gives
+$\mathbb{P}(N \le n-1) < 1/2$. Finally, by the one-sided Chebyshev
+(Cantelli) inequality,
+$\mathbb{P}(N \ge n + w + 1) \le n/(n + (w+1)^2)$, and the same for
+$\mathbb{P}(N \le n - w - 1)$; subtract from $1/2$.
+\end{proof}
+
+With $w = \infty$ and $B = \{(M_j) \in A\}$ this is the familiar statement
+that a monotone event is at most twice as likely with exactly $n$ items
+as with a Poisson number. With $w = 0$ it is conditioning on $N = n$,
+and it is essential for the regression adjustment that $B$ may involve
+$N$: on $\{N = n\}$ any multiple of $N - n$ can be added to a statistic
+at no cost.
+
+\section{Ertl's estimator: one register in the Poisson model}\label{sec:onepoisson}
+
+Throughout the rest of the paper $(N_1, M_1)$ denotes the number of
+items and the value of \emph{one} register of $\mathcal P_\lambda$,
+which stands for any of them. Thus $N_1$ is Poisson with mean $\lambda$,
+whereas $N = \sum_j N_j$ remains the total number of items.
+
+In the Poisson model a sum over the registers, in which the term for
+register $j$ is a function of $M_j$ and $N_j$, is a sum of independent
+identically distributed terms. This section computes what we need about
+one such term: identities that express its moments through
+the dyadic sums $G_r$ and $H_r$, its covariance with the number of items
+in the register, and a lower bound on its values.
+
+\begin{lemma}[Identities for one register]\label{lem:8}
+\begin{itemize}
+\item[(a)] $\mathbb{P}(M_1 \le k) = e^{-u_k}$ for integers $k \ge 0$. Hence
+$\lambda\,\mathbb{E}[2^{-M_1}] = \tfrac12 G_1$ and
+$\lambda^2\,\mathbb{E}[4^{-M_1}] = \tfrac34 G_2$, and
+$\mathbb{P}(\lambda 2^{-M_1} \ge u) \le e^{-u}$ for all $u \ge 0$.
+\item[(b)] $\lambda\,\varphi(x_0) = \tfrac12 H_1$ and
+$\lambda^2\, x_0\,\varphi'(x_0) = \tfrac12 H_2$.
+\item[(c)] For bounded $g$,
+$\operatorname{Cov}(g(M_1), N_1) = \lambda\bigl(\mathbb{E}\,g(\max(M_1, R)) - \mathbb{E}\,g(M_1)\bigr)$,
+where $R$ is a rank independent of $M_1$. Hence
+$\operatorname{Cov}(2^{-M_1}, N_1) = -G_2/(2\lambda)$ and
+$\operatorname{Cov}(\mathbf 1\{M_1 = 0\}, N_1) = -\lambda x_0$.
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+(a) The items with rank above $k$ form a Poisson number with
+mean $\lambda 2^{-k}$. The moments follow by summation by parts as in
+Lemma~\ref{lem:2}:
+$\mathbb{E}[2^{-rM_1}] = (1 - 2^{-r})\sum_{k\ge0}2^{-rk}e^{-u_k}$. The last
+claim is Lemma~\ref{lem:3}, which applies here by Remark~\ref{rem:reuse}.
+
+(b) $\lambda\varphi(e^{-\lambda}) = \tfrac12\sum_{k\ge1}(\lambda 2^k)e^{-\lambda 2^k}$
+and $u_{-k} = \lambda 2^k$. Likewise
+$x\varphi'(x) = \sum_{k\ge1}2^{2k-1}x^{2^k}$, so
+$\lambda^2x_0\varphi'(x_0) = \tfrac12\sum_{k\ge1}(\lambda2^k)^2e^{-\lambda2^k}$.
+
+(c) Let $f(k) = \mathbb{E}[g(M_1) \mid N_1 = k]$. For a Poisson variable,
+$\mathbb{E}[N_1 f(N_1)] = \lambda\,\mathbb{E}f(N_1+1)$, and $f(N_1+1)$ is the
+conditional mean of $g$ at the register with one more item, which is
+$\max(M_1, R)$. For $g(k) = 2^{-k}$: $\mathbb{P}(\max(M_1,R) \le k) = e^{-u_k}(1 - 2^{-k})$,
+so by the summation by parts of (a) the difference of the means is
+$-\tfrac12\sum_{k\ge0}4^{-k}e^{-u_k} = -G_2/(2\lambda^2)$. For the
+indicator, $\max(M_1,R) \ge 1$.
+\end{proof}
+
+\paragraph{The linearised and adjusted summands.}
+Recall from Section~\ref{sec:adjusted} the linearised summand $V$, in
+which $\varphi$ is replaced by its tangent at $x_0$, and the adjusted
+summand, in which a multiple of the centred number of items is added.
+In this section we allow a general coefficient $\theta$ in place of
+$t\theta^\ast$, and write $U_\theta$ for the result, so that the
+variable $U_t$ of Section~\ref{sec:adjusted} is $U_\theta$ with
+$\theta = t\theta^\ast$. Let $\rho_0 = \varphi'(x_0)$ be the slope of the
+tangent and $\bar\varphi_0 = \varphi(x_0) - \rho_0x_0$ its value at $0$,
+and
+\begin{equation}\label{eq:V}
+V = 2^{-M_1} + \rho_0\bigl(\mathbf 1\{M_1 = 0\} - x_0\bigr) + \varphi(x_0), \qquad
+U_\theta = V + \theta\,(N_1 - \lambda).
+\end{equation}
+
+\begin{lemma}[Moments of the adjusted summand]\label{lem:8b}
+\begin{itemize}
+\item[(a)] $\mathbb{E}V = T$ and
+$\operatorname{Cov}(V, N_1) = -\lambda\theta^\ast$, that is, $-F_2/(2\lambda)$.
+\item[(b)] $\operatorname{Var}(V) = T^2\beta_E^2$, and for $\theta = t\theta^\ast$:
+$\operatorname{Var}(U_\theta) = T^2\beta_t^2$.
+\item[(c)] For $0 \le \theta \le \theta^\ast$: $U_\theta \ge \bar\varphi_0 + \theta(1 - \lambda)$,
+and $T - \bar\varphi_0 - \theta(1-\lambda) = T\kappa_t > 0$ for $\theta = t\theta^\ast$ with $0 \le t \le 1$.
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+(a) By Lemma~\ref{lem:8}(a) and (b),
+$\lambda\,\mathbb{E}V = \tfrac12G_1 + \tfrac12H_1 = \tfrac12F_1$. By Lemma~\ref{lem:8}(c),
+$\operatorname{Cov}(V,N_1) = -G_2/(2\lambda) - \lambda \rho_0x_0 = -(G_2 + H_2)/(2\lambda)$.
+
+(b) We have
+\[\operatorname{Var}(V) = \operatorname{Var}(2^{-M_1}) + \rho_0^2x_0(1-x_0) + 2\rho_0\operatorname{Cov}\bigl(2^{-M_1}, \mathbf 1\{M_1=0\}\bigr),\]
+and the covariance is $x_0(1 - \mathbb{E}\,2^{-M_1})$. Multiply by
+$\lambda^2$ and use Lemma~\ref{lem:8}(a) and (b) with
+$\rho_0 = H_2/(2\lambda^2x_0)$:
+\begin{align*}
+\lambda^2\operatorname{Var}(V) &= \tfrac34G_2 - \tfrac14G_1^2 + \frac{H_2^2\,(e^\lambda - 1)}{4\lambda^2} + H_2\Bigl(1 - \frac{G_1}{2\lambda}\Bigr)\\
+&= \frac{F_1^2}{4}\beta_E^2 = \lambda^2T^2\beta_E^2.
+\end{align*}
+For the adjusted summand, with $\theta = t\theta^\ast$ and part (a),
+\begin{align*}
+\operatorname{Var}(U_\theta) &= \operatorname{Var}(V) + \theta^2\lambda + 2\theta\operatorname{Cov}(V,N_1)\\
+&= \operatorname{Var}(V) - t(2-t)\,\lambda\,(\theta^\ast)^2,
+\end{align*}
+and $\lambda(\theta^\ast)^2/T^2 = F_2^2/(\lambda F_1^2)$.
+
+(c) \emph{The lower bound.} If $N_1 \ge 1$ then $M_1 \ge 1$ and
+\[U_\theta = 2^{-M_1} + \bar\varphi_0 + \theta(N_1 - \lambda) > \bar\varphi_0 + \theta(1-\lambda).\]
+If $N_1 = 0$ then $M_1 = 0$ and
+$U_\theta = 1 + \rho_0 + \bar\varphi_0 - \theta\lambda$. This value is also
+at least $\bar\varphi_0 + \theta(1-\lambda)$, because
+$\theta \le \theta^\ast = G_2/(2\lambda^2) + \rho_0x_0 \le \tfrac23 + \rho_0$;
+here we used $G_2 \le \lambda^2\sum_{k\ge0}4^{-k} = \tfrac43\lambda^2$.
+
+\emph{The identity.} By Lemma~\ref{lem:8},
+\[T - \bar\varphi_0 = \mathbb{E}\,2^{-M_1} + \rho_0x_0 = \frac{G_1}{2\lambda} + \frac{H_2}{2\lambda^2} = T\kappa_E,
+\qquad
+\theta^\ast(\lambda - 1) = T\,\frac{F_2}{F_1}\Bigl(1 - \frac1\lambda\Bigr),\]
+and adding $t$ times the second to the first gives
+$T - \bar\varphi_0 - t\theta^\ast(1-\lambda) = T\kappa_t$.
+
+\emph{Positivity.} If $\lambda \ge 1$, every term of $T\kappa_t$ is
+nonnegative and $T\kappa_E > 0$. If $\lambda < 1$ and $0 \le t \le 1$,
+then $(1 - \lambda)t \le 1 - \lambda$ and
+\begin{align*}
+2\lambda^2\,T\kappa_t &\ge \lambda G_1 + H_2 - (1-\lambda)(G_2 + H_2)\\
+&= \lambda G_1 - (1-\lambda)G_2 + \lambda H_2 \;\ge\; \lambda H_2 > 0,
+\end{align*}
+because $G_2 \le \lambda G_1$ (as $u_k \le \lambda$ for $k \ge 0$).
+\end{proof}
+
+So $-\theta^\ast$ is the coefficient of the regression of $V$ on $N_1$,
+and the fully adjusted summand has the residual variance
+\[T^2\beta_f^2 = T^2\beta_E^2 - \lambda\,(\theta^\ast)^2,
+\qquad\text{that is,}\qquad
+\beta_f^2 = \beta_E^2 - \frac{(F_2/F_1)^2}{\lambda}.\]
+This is what is left of the variance of $V$ once the fluctuation of the
+number of items is taken out, and it is the quantitative content of the
+regression adjustment.
+
+\section{\texorpdfstring{Proof of Theorem~\ref{the:4}}{Proof of Theorem 4}}\label{sec:proof4}
+
+The proof has three steps. We first express overestimation as a
+monotone event in terms of $D$. We then bound $D$ from below by the sum
+of the linearised summands and add the regression adjustment, which
+vanishes on $\{N = n\}$ and is at most $\theta w$ on the window.
+Finally we apply Bennett's inequality to the resulting sum of
+independent terms.
+
+\begin{proof}[Proof of Theorem~\ref{the:4}]
+\emph{Step 1: a monotone event.} We have
+$\hat E \ge (1+\varepsilon)n^\ast$ if and only if
+$D \le d := mT/(1+\varepsilon)$. The set $A = \{D \le d\}$ is
+increasing: raising a register does not increase $Z$ or $C_0$, and
+$\varphi$ is increasing.
+
+\emph{Step 2: linearisation and adjustment.} Work in $\mathcal P_\lambda$
+and let $\theta = t\theta^\ast$. Write $V_j$ and $U_{\theta,j}$ for the
+variables~\eqref{eq:V} of register $j$. The function $\varphi$ is
+convex on $[0,1)$, being a power series with nonnegative coefficients,
+so $\varphi(\hat x) \ge \varphi(x_0) + \rho_0(\hat x - x_0)$ (trivially if
+$\hat x = 1$). Summing over the registers gives $D \ge \sum_j V_j$, and
+therefore, on the event $\{n \le N \le n + w\}$,
+\[\sum_j U_{\theta,j} = \sum_j V_j + \theta(N - n) \le D + \theta w.\]
+Hence $A \cap \{n \le N \le n+w\} \subset B := \{\sum_j U_{\theta,j} \le d + \theta w\}$
+(for $t = 0$ and $w = \infty$ there is no term $\theta w$).
+
+\emph{Step 3: concentration.} We have
+$d + \theta w - mT = -mT\varepsilon_w$, because
+$\theta w/(mT) = t(F_2/F_1)\,w/n$. The $U_{\theta,j}$ are independent
+with mean $T$, variance $T^2\beta_t^2$, and $T - U_{\theta,j} \le T\kappa_t$
+by Lemma~\ref{lem:8b}. These three facts are what the left bound of
+Lemma~\ref{lem:4} needs (Remark~\ref{rem:reuse}, applied to the
+nonnegative variable $U_{\theta,j} - T(1-\kappa_t)$, whose mean is
+$T\kappa_t$). The moment generating function of the sum is a product by
+independence. The computation for the left tail in the proof of
+Theorem~\ref{the:1}, with $\mu$ replaced by $T\kappa_t$ and $\sigma^2$ by
+$T^2\beta_t^2$, therefore gives
+\begin{align*}
+\mathcal P_\lambda(B) &\le \exp\Bigl(-\frac{(mT\varepsilon_w)^2}{2\,(mT^2\beta_t^2 + T\kappa_t\cdot mT\varepsilon_w/3)}\Bigr)\\
+&= \exp\Bigl(-\frac{m\,\varepsilon_w^2}{2\,(\beta_t^2 + \kappa_t\varepsilon_w/3)}\Bigr),
+\end{align*}
+and Lemma~\ref{lem:7}(i) finishes the proof. For $w = 0$,
+$\varepsilon_w = \varepsilon/(1+\varepsilon)$ and the exponent takes the
+form stated in the theorem.
+\end{proof}
+
+\section{Ertl's estimator: uniform constants}\label{sec:uniform}
+
+Theorem~\ref{the:4} holds with constants that depend on the load
+$\lambda$. For Corollary~\ref{cor:3} we need bounds on them that hold for
+all $\lambda > 0$. The scale constant $\kappa_f$ has a direct estimate. For the variance
+constant $\beta_f^2$ we treat large and small loads by hand, where the
+formula simplifies, and the range in between by a computation in
+interval arithmetic, which encloses the value of the constant rigorously
+on each of a few thousand small intervals of the load. In that range
+$\beta_f^2$ stays below $0.97$, far from the bound $1.08$, so a coarse
+subdivision suffices.
+
+\begin{lemma}[Uniform bounds on the constants]\label{lem:9}
+For all $\lambda > 0$:
+
+\begin{itemize}
+\item[(a)] $\kappa_f \le 1 + F_2/F_1 \le 2.000101$;
+\item[(b)] if $\lambda \ge 8$: $\beta_E^2 \le 1.0798$; if $\lambda \ge 5$:
+$\beta_E^2 \le 1.083$ and $\kappa_E \le 1.00063$;
+\item[(c)] $\beta_f^2 \le 1.08$.
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+By Lemma~\ref{lem:5},
+\[1.4426807 \le F_1 \le 1.4427094, \qquad 1.4425649 \le F_2 \le 1.4428252.\]
+
+(a) $\kappa_f F_1 = G_1 + F_2 - G_2/\lambda \le F_1 + F_2$.
+
+(b) Let $\lambda \ge 8$. \emph{Bounds on $H_1$ and $H_2$.} The terms of
+$H_1$ and $H_2$ are $xe^{-x}$ and $x^2e^{-x}$ at
+$x = \lambda 2^j \ge 16$, $j \ge 1$, where both functions decrease, so
+\[H_1 \le H_1(8) \le 1.81\cdot10^{-6}, \qquad H_2 \le H_2(8) \le 2.89\cdot10^{-5}.\]
+\emph{The term with $e^\lambda$.} Since
+\[H_2 = 4\lambda^2e^{-2\lambda}\Bigl(1 + \sum_{j\ge2}4^{j-1}e^{-\lambda(2^j-2)}\Bigr) \le 4.0001\,\lambda^2e^{-2\lambda},\]
+we get
+\[\frac{H_2^2e^\lambda}{\lambda^2} \le 16.001\,\lambda^2e^{-3\lambda} \le 16.001\cdot64\,e^{-24} \le 3.9\cdot10^{-8}.\]
+\emph{The variance constant.} With $G_2 \le F_2$, $G_1 = F_1 - H_1$ and
+$1 - G_1/(2\lambda) \le 1$, formula~\eqref{eq:betaE} gives
+\begin{align*}
+F_1^2\beta_E^2 &\le 3F_2 - (F_1 - H_1)^2 + \frac{H_2^2e^\lambda}{\lambda^2} + 4H_2\\
+&\le 4.328476 - 2.081322 + 1.16\cdot10^{-4} \le 2.247270,
+\end{align*}
+and $F_1^2 \ge 2.081327$, so $\beta_E^2 \le 1.0798$.
+
+\emph{The scale constant.} For $\lambda \ge 5$,
+\[\kappa_E \le 1 + \frac{H_2}{\lambda F_1} \le 1 + \frac{H_2(5)}{5F_1} \le 1.00063,\]
+since $H_2(5) \le 4.541\cdot10^{-3}$. The bound $\beta_E^2 \le 1.083$ on
+$5 \le \lambda \le 8$ is established by computation, as described at the
+end of the proof of (c).
+
+(c) We treat large, small and intermediate loads separately.
+\emph{Large loads.} For $\lambda \ge 8$,
+$\beta_f^2 \le \beta_E^2 \le 1.0798$ by (b).
+
+\emph{Small loads.} For $\lambda \le 0.15$ we start from the identity
+\begin{equation}\label{eq:betaf}
+F_1^2\beta_f^2 = 3G_2 - G_1^2 + \frac{H_2^2\,(e^\lambda - 1)}{\lambda^2} + 4H_2\Bigl(1 - \frac{G_1}{2\lambda}\Bigr) - \frac{F_2^2}{\lambda},
+\end{equation}
+which is~\eqref{eq:betaE} and~\eqref{eq:betat} with $t = 1$. We drop the
+negative term $-G_1^2$. The term with $e^\lambda$ and the last term
+combine, since $F_2^2 \ge H_2^2$, into
+\[\frac{H_2^2\,(e^\lambda - 1)}{\lambda^2} - \frac{F_2^2}{\lambda}
+\le \frac{H_2^2\,(e^\lambda - 1 - \lambda)}{\lambda^2} \le \tfrac12F_2^2e^\lambda,\]
+and for the other terms we use the estimates
+\begin{gather*}
+G_2 \le \tfrac43\lambda^2, \qquad
+\frac{e^\lambda - 1 - \lambda}{\lambda^2} \le \frac{e^\lambda}{2}, \qquad H_2 \le F_2,\\
+1 - \frac{G_1}{2\lambda} = \mathbb{E}\bigl[1 - 2^{-M_1}\bigr] \le \mathbb{P}(M_1 \ge 1) \le \lambda.
+\end{gather*}
+This gives
+\[F_1^2\beta_f^2 \le 4\lambda^2 + \tfrac12F_2^2e^\lambda + 4F_2\lambda \le 2.1651 \quad(\lambda \le 0.15),\]
+so $\beta_f^2 \le 1.0403$.
+
+\emph{Intermediate loads, by computation.} For $0.15 \le \lambda \le 8$
+the bound is established by interval arithmetic. The range is covered
+by $3979$ consecutive intervals $[\ell, \ell']$ with $\ell'/\ell$ close
+to $1.001$, and on each the formula~\eqref{eq:betaf} for $\beta_f^2$ is
+evaluated with $\lambda$ replaced by the whole interval $[\ell, \ell']$,
+so that the result bounds $\beta_f^2$ at every load in the interval and
+not only at sample points. The
+arithmetic is implemented with exact integers: numbers are represented
+as integers divided by $2^{160}$, each operation rounds the lower
+endpoint down and the upper endpoint up, and $e^{-x}$ is enclosed
+between two consecutive partial sums of its alternating Taylor series
+after halving the argument, followed by repeated squaring. (A standard
+floating-point interval library was not used, because its exponential
+is not guaranteed to round outwards.) The tails of the series are
+enclosed explicitly: $0 \le \sum_{k>K}u_k^re^{-u_k} \le \lambda^r2^{-rK}/(2^r-1)$
+for $G_r$, with $K = 48$; and the terms of $H_r$ beyond the first one with
+$\lambda2^j \ge 200$ are at most $400^2e^{-400}$ and decrease by a factor
+of at most $4e^{-400}$ from one to the next, so their sum is below $10^{-40}$. Table~\ref{tab:enclosure}
+gives the results. They prove (c) on the intermediate range and the
+bound $\beta_E^2 \le 1.083$ of (b) on $[5, 8]$.
+\end{proof}
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lllll}
+\toprule
+quantity & range of $\lambda$ & intervals & ratio $\ell'/\ell$ & bound on all upper endpoints \\
+\midrule
+$\beta_f^2$ & $[0.15, 8]$ & $3979$ & about $1.001$ & $0.9631$ \\
+$\beta_E^2$ & $[5, 8]$ & $9401$ & about $1.00005$ & $1.0817$ \\
+\bottomrule
+\end{tabular}
+\caption{Interval-arithmetic enclosures used in the proof of
+Lemma~\ref{lem:9}. The last column is an upper bound for the upper
+endpoints of the enclosures of all intervals in the range; the
+comparison is carried out on integers.}\label{tab:enclosure}
+\end{table}
+
+\begin{proof}[Proof of Corollary~\ref{cor:3}]
+The bounds on the constants are Lemma~\ref{lem:9}. Each part is
+Theorem~\ref{the:4} with one choice of $(t, w)$; the exponent of the
+theorem is decreasing in $\beta_t^2$ and $\kappa_t$ and increasing in
+$\varepsilon_w$, so the constants may be replaced by upper bounds and
+$\varepsilon_w$ by a lower bound.
+
+(a) Take $t = 1$ and $w = 0$, and use Lemma~\ref{lem:7}(iii) and
+$2.000101/3 \le 0.667$.
+
+(b) Take $t = 1$ and $w = \lceil 2\sqrt n\,\rceil - 1$. Then
+$\pi^+_{n,w} \ge 3/10$ and
+$(F_2/F_1)\,w/n \le 1.0002\cdot 2/\sqrt n \le 2.01/\sqrt n$.
+
+(c) Take $t = 0$ and $w = \infty$, and use Lemma~\ref{lem:9}(b) with
+$1.00063/3 \le 0.334$.
+\end{proof}
+
+\section{Ertl's estimator: proofs for underestimation}\label{sec:under}
+
+The proof of Theorem~\ref{the:5} has two components. We first control
+the probability that the fraction of empty registers leaves the interval
+on which the chord is valid (Section~\ref{sec:empty}); we then bound,
+inside that interval, the denominator with $\varphi$ replaced by its
+chord (Section~\ref{sec:chord}).
+The resulting Chernoff bound can be evaluated numerically at every load.
+For $\lambda \ge 8$ empty registers are rare enough for a fixed chord to
+give explicit constants; Section~\ref{sec:cor4} derives them, and
+Section~\ref{sec:cor5} combines the two tails into
+Corollary~\ref{cor:5}.
+
+\subsection{The fraction of empty registers}\label{sec:empty}
+
+We bound the probability that the fraction of empty registers leaves an
+interval by two methods: negative association, as for linear counting,
+and the transfer lemma with a regression adjustment, which is much
+sharper at small loads.
+
+\begin{lemma}[Empty registers]\label{lem:10}
+Let $m \ge 2$, $p_0 = (1 - 1/m)^n$ and $\mathrm{KL}$ as in Theorem~\ref{the:3}.
+\begin{enumerate}
+\item[(a)] For $p_0 \le q \le 1$,
+$\mathbb{P}_n(C_0 \ge mq) \le e^{-m\,\mathrm{KL}(q\,\Vert\,p_0)}$, and for
+$0 \le q \le p_0$, $\mathbb{P}_n(C_0 \le mq) \le e^{-m\,\mathrm{KL}(q\,\Vert\,p_0)}$.
+\item[(b)] Let $\theta \ge 0$, let $w \in \{0, 1, \dots\} \cup \{\infty\}$ with
+$w < \infty$ if $\theta > 0$ (and $\theta w = 0$ if $\theta = 0$), and
+\[\Lambda_0(s) = -s(x_0 + \theta\lambda) + \ln\bigl(x_0(e^s - 1) + e^{\lambda(e^{s\theta} - 1)}\bigr).\]
+Then for every real $q$
+\begin{align*}
+\mathbb{P}_n(C_0 \ge mq) &\le \frac{1}{\pi^-_{n,w}}\inf_{s\ge0}\exp\bigl(-s(m(q - x_0) - \theta w) + m\Lambda_0(s)\bigr), \\
+\mathbb{P}_n(C_0 \le mq) &\le \frac{1}{\pi^+_{n,w}}\inf_{s\ge0}\exp\bigl(s(m(q - x_0) + \theta w) + m\Lambda_0(-s)\bigr).
+\end{align*}
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(a) These are the two Chernoff bounds for $C_0$ displayed in the proof of Theorem~\ref{the:3}.
+
+(b) In $\mathcal P_\lambda$ let
+$I_j = \mathbf 1\{N_j = 0\} - x_0 + \theta(N_j - \lambda)$ for register
+$j$; note that $\mathbf 1\{M_j = 0\} = \mathbf 1\{N_j = 0\}$. A direct
+computation with the Poisson law of $N_j$ gives
+$\ln\mathbb{E}e^{s I_j} = \Lambda_0(s)$ for real $s$. For the first
+inequality, the event $\{C_0 \ge mq\}$ is decreasing, and on
+$\{n - w \le N \le n\}$
+\[\sum_jI_j = C_0 - mx_0 + \theta(N - n) \ge C_0 - mx_0 - \theta w;\]
+apply Lemma~\ref{lem:7}(ii) and Markov's inequality. For the second,
+$\{C_0 \le mq\}$ is increasing, and on $\{n \le N \le n+w\}$ we have
+$\sum_jI_j \le C_0 - mx_0 + \theta w$; apply Lemma~\ref{lem:7}(i).
+\end{proof}
+
+With $\theta = x_0$ the variance of $I_j$ is
+$x_0(1 - x_0) - \lambda x_0^2$, the classical variance constant of the
+number of empty cells, instead of the binomial $p_0(1-p_0)$ behind (a).
+The reduction is substantial at small loads: as $\lambda \to 0$ the
+first is about $\lambda^2/2$ and the second about $\lambda$.
+
+\subsection{\texorpdfstring{The chord bound: proof of Theorem~\ref{the:5}}{The chord bound: proof of Theorem 5}}\label{sec:chord}
+
+We separate the events $\hat x > x_1$ and $\hat x < a$, on which the
+chord is not an upper bound for $\varphi$, from the event that the
+denominator with $\varphi$ replaced by its chord is large. We call that
+modified denominator $S$ the \emph{linearised denominator}.
+
+\begin{proof}[Proof of Theorem~\ref{the:5}]
+\emph{Reduction to a sum.} We have $\hat E \le (1-\varepsilon)n^\ast$ if
+and only if $D \ge d := mT/(1-\varepsilon)$. Let
+$\ell(x) = \varphi(a) + \rho(x - a)$ be the chord. By convexity
+$\varphi \le \ell$ on $[a, x_1]$, so on $\{a \le \hat x \le x_1\}$
+\[D \le Z + m\,\ell(\hat x) = \sum_j h(M_j) =: S,\]
+hence
+\[\mathbb{P}_n(D \ge d) \le \mathbb{P}_n(\hat x > x_1) + \mathbb{P}_n(\hat x < a) + \mathbb{P}_n(S \ge d).\]
+
+\emph{Form (i).} The function $h$ is nonincreasing because $\rho \ge 0$,
+so $\{S \ge d\}$ is a decreasing event. Write
+$U_j = h(M_j) + \theta(N_j - \lambda)$, a copy of $U$ for register $j$.
+In $\mathcal P_\lambda$, on $\{n - w \le N \le n\}$,
+\[\sum_j U_j = S + \theta(N - n) \ge S - \theta w.\]
+By Lemma~\ref{lem:7}(ii), and then Markov's inequality and independence,
+\begin{align*}
+\mathbb{P}_n(S \ge d) &\le \frac{1}{\pi^-_{n,w}}\,
+\mathcal P_\lambda\Bigl(\sum_j U_j \ge d - \theta w\Bigr)\\
+&\le \frac{1}{\pi^-_{n,w}}\,e^{-s(d - \theta w) + m\Lambda(s)}
+\end{align*}
+for every $s \ge 0$. ($\Lambda$ is finite: $h$ is bounded and $N_1$ has
+all exponential moments.)
+
+\emph{Form (ii).} Let $W_j = U_j - \mathbb{E}U$, and write $W$ for a
+generic $W_j$. By the moment condition and $e^x \le 1 + x + x^2/2$ for
+$x \le 0$,
+\[\mathbb{E}e^{s W} \le 1 + \frac{s^2v}{2} + \sum_{q\ge3}\frac{s^q\,\mathbb{E}W_+^q}{q!}
+\le 1 + \frac{vs^2}{2(1 - c_\ast s)} \qquad (0 \le s < 1/c_\ast),\]
+which is the bound on the moment generating function from which the
+right tail was derived in the proof of Theorem~\ref{the:1}, with
+$\sigma^2$ replaced by $v$ and $c$ by $c_\ast$ (see
+also~\cite[Section~2.8]{BLM13}). The same choice of $s$ gives
+\[\mathcal P_\lambda\Bigl(\sum_jW_j \ge x\Bigr) \le \exp\Bigl(-\frac{x^2}{2(mv + c_\ast x)}\Bigr) \qquad (x > 0),\]
+and here $x = d - \theta w - mT(1+\Delta) = mT\varepsilon_c$.
+\end{proof}
+
+\paragraph{Numerical evaluation: the series for $\Lambda$.}
+To evaluate form (i) we need the joint law of the value $M_1$ of a
+register and its number of items $N_1$, through the transform
+$\mathbb{E}[z^{N_1} g(M_1)]$. This transform is a rapidly converging
+series over the possible values of the register. For $z > 0$ and
+integers $k \ge 0$,
+\[\mathbb{E}\bigl[z^{N_1}\mathbf 1\{M_1 \le k\}\bigr] = e^{-\lambda + \lambda z(1 - 2^{-k})} =: \gamma_k(z),\]
+because the items of rank at most $k$ and those of rank above $k$ form
+independent Poisson numbers. Hence, for a bounded function $g$,
+\[\mathbb{E}\bigl[z^{N_1}g(M_1)\bigr] = g(0)\,\gamma_0(z) + \sum_{k\ge1}g(k)\bigl(\gamma_k(z) - \gamma_{k-1}(z)\bigr),\]
+and $\Lambda(s) = -s\theta\lambda + \ln\mathbb{E}[z^{N_1}e^{s h(M_1)}]$
+with $z = e^{s\theta}$, which absorbs the adjustment term
+$e^{s\theta N_1}$.
+
+\subsection{\texorpdfstring{Explicit constants at large loads: proof of Corollary~\ref{cor:4}}{Explicit constants at large loads: proof of Corollary 4}}\label{sec:cor4}
+
+At loads of at least eight the expected fraction of empty registers is
+at most $e^{-8}$. We choose a chord that starts at $a = 0$, which removes
+one of the two exceptional events. Its other endpoint must be large
+enough to make the remaining exceptional event unlikely, and small
+enough to keep the slope of the chord small; $x_1 = 1/16$ gives
+convenient constants.
+
+\begin{proof}[Proof of Corollary~\ref{cor:4}]
+Let $\lambda \ge 8$. Take $a = 0$, $x_1 = 1/16$,
+$\theta = 0$, $w = \infty$ in the proof of Theorem~\ref{the:5}. Then
+$\rho = 16\,\varphi(1/16) \le 0.062989$ and $h(k) = 2^{-k} + \rho\mathbf 1\{k=0\}$.
+
+\emph{An unusually large fraction of empty registers.} If $m = 1$ then
+$C_0 = 0$ and $\mathbb{P}_n(C_0 > m/16) = 0$; let $m \ge 2$. Then
+$p_0 \le e^{-\lambda} < 1/16$, and for $q > p$,
+\[\mathrm{KL}(q\,\Vert\,p) \ge q\ln\frac qp + (1-q)\ln(1-q) \ge q\ln\frac qp - q.\]
+By Lemma~\ref{lem:10}(a) with $q = 1/16$,
+\[\mathbb{P}_n(C_0 > m/16) \le \exp\Bigl(-\frac{m(\lambda - \ln16 - 1)}{16}\Bigr) \le \exp\Bigl(-\frac{m(\lambda - 3.78)}{16}\Bigr).\]
+
+\emph{Concentration of the linearised denominator.} We do not use form
+(ii) of Theorem~\ref{the:5}; we bound the last term of form (i) by the
+method of Lemma~\ref{lem:4}. For this we rescale the summand. Let
+$Y_h = \lambda h(M_1)$, where the subscript refers to the chord function
+$h$, and $\bar Y_h = Y_h/(1+\rho)$. Then
+$0 \le \bar Y_h \le \lambda2^{-M_1}$, so
+$\mathbb{P}(\bar Y_h \ge u) \le e^{-u}$ by Lemma~\ref{lem:8}(a), and the
+right bound of Lemma~\ref{lem:4} applies to $\bar Y_h$ by
+Remark~\ref{rem:reuse}. With
+\[\bar\mu_h = \mathbb{E}\bar Y_h, \qquad \bar\sigma_h^2 = \operatorname{Var}(\bar Y_h), \qquad
+\bar c_h = \max\Bigl(1,\ \frac{2e^{-\bar\mu_h}}{\bar\sigma_h^2} + \frac1{11}\Bigr),\]
+the right-tail computation of Theorem~\ref{the:1} gives
+\[\mathcal P_\lambda\Bigl(\sum_j(\bar Y_{h,j} - \bar\mu_h) \ge x\Bigr) \le \exp\Bigl(-\frac{x^2}{2(m\bar\sigma_h^2 + \bar c_hx)}\Bigr).\]
+Next we translate the event. We have
+$\mathbb{E}Y_h = \tfrac12G_1 + \rho\lambda x_0 = \lambda T(1+\Delta)$
+with $\Delta = (\rho x_0 - \varphi(x_0))/T$, and
+\[0 \le \Delta \le \frac{2\rho\lambda e^{-\lambda}}{F_1} \le 2.35\cdot10^{-4},\]
+because $\varphi(x)/x$ is increasing and $\lambda e^{-\lambda}$ is
+decreasing. Put $\eta_\Delta = \varepsilon/(1-\varepsilon) - \Delta$. Since
+$\lambda S = \sum_j Y_{h,j} = (1+\rho)\sum_j \bar Y_{h,j}$ and
+$(1+\rho)\,\bar\mu_h = \lambda T(1+\Delta)$, the event
+$\{S \ge mT/(1-\varepsilon)\}$ is
+\[\Bigl\{\sum_j(\bar Y_{h,j} - \bar\mu_h) \ge x\Bigr\} \qquad\text{with } x = \frac{m\lambda T\,\eta_\Delta}{1+\rho}.\]
+Inserting this $x$ and $\bar\sigma_h^2 = \operatorname{Var}(Y_h)/(1+\rho)^2$
+into the bound above, and dividing numerator and denominator by
+$m(\lambda T)^2/(1+\rho)^2$, shows that the $\mathcal P_\lambda$
+probability of the event is at most
+\[\exp\Bigl(-\frac{m\,\eta_\Delta^2}{2\,(\beta_h^2 + \kappa_h\,\eta_\Delta)}\Bigr),
+\qquad
+\beta_h^2 = \frac{\operatorname{Var}(Y_h)}{(\lambda T)^2}, \qquad
+\kappa_h = \frac{\bar c_h(1+\rho)}{\lambda T}.\]
+
+\emph{Numerical bounds.} It remains to bound $\beta_h^2$ and $\kappa_h$.
+We bound the first two moments of $Y_h$, then its variance, and then
+divide by $1+\rho$ to pass to $\bar Y_h$, to which Lemma~\ref{lem:4}
+applies. By
+Lemma~\ref{lem:8}(a),
+\begin{align*}
+\mathbb{E}[Y_h] &= \tfrac12G_1 + \rho\lambda e^{-\lambda},\\
+\mathbb{E}[Y_h^2] &= \tfrac34G_2 + (2\rho + \rho^2)\lambda^2e^{-\lambda}.
+\end{align*}
+\emph{Lower bounds.} We use $G_r = F_r - H_r$, the bounds on $F_r$ from
+Lemma~\ref{lem:5}, and the bounds on $H_1(8)$ and $H_2(8)$ from the proof
+of Lemma~\ref{lem:9}. \emph{Upper bounds.} We use
+$\mathbb{E}[Y_h] = \tfrac12F_1(1+\Delta)$ for the mean, and
+$G_2 \le F_2$, $2\rho + \rho^2 \le 0.12995$ and
+$\lambda^2e^{-\lambda} \le 64e^{-8}$ for the second moment. The variance
+bounds combine these. The results are:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+quantity & lower bound & upper bound \\
+\midrule
+$\mathbb{E}[Y_h]$ & $0.7213394$ & $0.721525$ \\
+$\mathbb{E}[Y_h^2]$ & $1.081902$ & $1.084909$ \\
+$\operatorname{Var}(Y_h)$ & $0.5613$ & $0.564579$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{Variance constant.} Since $(\lambda T)^2 = F_1^2/4 \ge 0.520331$,
+\[\beta_h^2 \le \frac{0.564579}{0.520331} \le 1.0851.\]
+\emph{Scale constant.} With $1 + \rho \le 1.062989$,
+\begin{align*}
+\bar\sigma_h^2 &\ge \frac{0.5613}{1.062989^2} \ge 0.49674, &
+\bar\mu_h &\ge \frac{0.7213394}{1.062989} \ge 0.678595,\\
+\bar c_h &\le \frac{2e^{-0.678595}}{0.49674} + \frac1{11} \le 2.1336, &
+\kappa_h &\le \frac{2.1336\cdot1.062989}{0.7213394} \le 3.145.
+\end{align*}
+The bound is increasing in $\Delta$, so $\Delta$ may be replaced by
+$2.35\cdot10^{-4}$, which turns $\eta_\Delta$ into the $\eta$ of the
+statement; the factor $2$ bounds $1/\pi^-_{n,\infty}$.
+\end{proof}
+
+\subsection{\texorpdfstring{A two-sided bound about $n$: proof of Corollary~\ref{cor:5}}{A two-sided bound: proof of Corollary 5}}\label{sec:cor5}
+
+We translate the overestimation and underestimation bounds from the
+centre $n^\ast$ to $n$, allowing for the displacement of the centre in
+both directions, and then bound the three resulting exponential terms by
+a common expression.
+
+\begin{proof}[Proof of Corollary~\ref{cor:5}]
+By~\eqref{eq:centre}, $n^\ast/n = 1/(1+\omega_1)$ is within $10^{-5}$ of
+$1$.
+
+\emph{Overestimation.} $\hat E \ge (1+\varepsilon)n$ means
+$\hat E \ge (1+\varepsilon')n^\ast$ with
+$\varepsilon' = (1+\varepsilon)\,n/n^\ast - 1 \ge \varepsilon - 2\cdot10^{-5} \ge \varepsilon - b$.
+The exponent of Corollary~\ref{cor:3}(c) is increasing in $\varepsilon$ (as in the
+proof of Corollary~\ref{cor:2}), so it is at least
+$m(\varepsilon - b)^2/(2(1+\varepsilon)(1.083(1+\varepsilon) + 0.334\varepsilon))$,
+and
+\begin{align*}
+2(1+\varepsilon)\bigl(1.083(1+\varepsilon) + 0.334\,\varepsilon\bigr)
+&= 2.166 + 5\,\varepsilon + 2.834\,\varepsilon^2\\
+&\le 2.2 + 6.38\,\varepsilon + 4.6255\,\varepsilon^2
+= 2.2\,(1+1.45\,\varepsilon)^2.
+\end{align*}
+
+\emph{Underestimation.} $\hat E \le (1-\varepsilon)n$ means
+$\hat E \le (1-\varepsilon')n^\ast$ with
+$\varepsilon' = 1 - (1-\varepsilon)\,n/n^\ast \ge \varepsilon - 10^{-5}$. If
+$\varepsilon' \ge 1$ the event is empty. Otherwise
+$\eta = \varepsilon'/(1-\varepsilon') - 2.35\cdot10^{-4} \ge \varepsilon - b$,
+and the exponent of Corollary~\ref{cor:4} is increasing in $\eta$, so it
+is at least $m(\varepsilon-b)^2/(2(1.0851 + 3.145(\varepsilon - b)))$.
+For $0 \le x \le \varepsilon$,
+\[2(1.0851 + 3.145\,x) \le 2.2\,(1 + 2.9\,x) \le 2.2\,(1+1.45\,\varepsilon)^2.\]
+
+\emph{The remaining term.} The last term of Corollary~\ref{cor:4} is at
+most $e^{-0.2637m}$, as $(8 - 3.78)/16 \ge 0.2637$, and
+\[\frac{(\varepsilon-b)^2}{2.2\,(1+1.45\,\varepsilon)^2} < \frac{1}{2.2\cdot 2.45^2} < 0.2637\]
+since $\varepsilon < 1$, so it is below the common bound too. Adding the three contributions
+gives the prefactor $2 + 2 + 1 = 5$.
+\end{proof}
+
+\section{The effect of finite register width}\label{sec:finite}
+
+Only the registers that have reached the cap distinguish the two
+denominators. We compare their contributions directly, which gives the
+deterministic bound of Proposition~\ref{pro:1} on the difference between
+the reciprocals of the estimates.
+
+\begin{proof}[Proof of Proposition~\ref{pro:1}]
+Recall the definition~\eqref{eq:Dq} of $D_q$, in which $C'$ is the
+number of registers with $M_j \ge q+1$, and put $\xi = C'/m$. The
+registers below the cap hold the same values in both sketches, so the
+denominator of the uncapped sketch is
+$D = m(\hat x + \varphi(\hat x)) + \sum_{k=1}^{q}C_k2^{-k} + \sum_{j:\,M_j\ge q+1}2^{-M_j}$,
+and
+$D_q - D = m\tau(1-\xi)2^{-q} - \sum_{j:\,M_j\ge q+1}2^{-M_j}$. The sum is
+between $0$ and $C'2^{-(q+1)}$. For $0 \le x \le 1$ and $k \ge 1$,
+$0 \le 1 - x^{2^{-k}} \le 1 - x$, so the series in $\tau$ is between $0$
+and $(1-x)^2 \le 1 - x$; hence $0 \le \tau(1-\xi) \le \xi/3$ and the first term
+is between $0$ and $C'2^{-q}/3$. Therefore
+$|D_q - D| \le C'2^{-(q+1)} \le m2^{-(q+1)}$, and
+$1/\hat E_q - 1/\hat E = (D_q - D)/(\alpha_\infty m^2)$.
+\end{proof}
+
+\section{Discussion of the results for Ertl's estimator}\label{sec:remarks2}
+
+The remarks in this section discuss the variance constant and the
+prefactor of the overestimation bounds, the obstruction to sub-Gaussian
+bounds for underestimation, the choice of the chord, and the bias of
+the estimator.
+
+\begin{remark}[The constant $\beta_f^2$]\label{rem:betaf}
+If $\varepsilon = x/\sqrt m$ with $x$ fixed and $m \to \infty$ at fixed
+$\lambda$, the exponent of Theorem~\ref{the:4} with $t = 1$ and $w = 0$ tends
+to $x^2/(2\beta_f^2)$. (For that range of $\varepsilon$ the bound itself is
+above $1$, because of its prefactor.) The usual formula for the variance
+of a sum of independent terms conditioned on a Poisson total predicts
+that $m\operatorname{Var}(\hat E)/(n^\ast)^2 \to \beta_f^2$, but this paper
+does not prove it, and it proves no lower bound on the tails, so it does
+not show that the coefficient in the exponent is optimal. The
+simulations are consistent with the prediction when $m$ is large: with
+$m = 1024$ and about $200\,000$ sketches per load,
+$m\operatorname{Var}(\hat E)/n^2$ is within about $1\%$ of $\beta_f^2$ for
+loads from $0.1$ to $1000$ (Figure~\ref{fig:ertlvar}); at $n = 5m$ it is
+$0.884$ against $\beta_f^2 = 0.881$, a standard error about $10\%$ below
+the familiar $1.04/\sqrt m$. The agreement deteriorates for small numbers
+of registers and for very small cardinalities: with $m = 64$ the
+simulated value differs from $\beta_f^2$ by up to a third.
+\end{remark}
+
+\begin{remark}[The prefactor]\label{rem:prefactor}
+The factor $e\sqrt n$ in Corollary~\ref{cor:3}(a) is an upper bound for
+$1/\mathbb{P}(N = n)$, which is about $\sqrt{2\pi n}$. It is the price of
+conditioning on a single value of $N$. We conjecture that it is not
+needed: under the exponentially tilted law that a Chernoff argument
+uses, a local limit estimate for $N$ should replace it by a constant.
+Corollary~\ref{cor:3}(b) and (c) are two elementary ways around it. Part
+(b) lowers the deviation $\varepsilon/(1+\varepsilon)$ by $2.01/\sqrt n$,
+which is small against the standard error $\beta_f/\sqrt m$ when
+$n \gg m$; part (c) raises the variance constant by
+$(F_2/F_1)^2/\lambda$.
+\end{remark}
+
+\begin{remark}[Underestimation at small $n$ is not sub-Gaussian in $m$]\label{rem:poisson}
+Take $n = 2$. The two items share a register with probability $1/m$,
+and then exactly one register is occupied. A sketch with one occupied
+register gives an estimate of at most
+$\alpha_\infty m^2/(m - 1 + m\varphi(1 - 1/m))$. As $m \to \infty$ this is
+$1 + O(10^{-5})$, by the identity for $\varphi$ in Lemma~\ref{lem:8}(b), so
+it is below $3/2$ for all large $m$ (numerically it is $1.29$ at $m = 3$
+and $1.0005$ at $m = 1024$). Hence, for all sufficiently large $m$,
+\[\mathbb{P}_2\bigl(\hat E \le (1 - \tfrac14)\cdot 2\bigr) \ge \frac1m,\]
+whereas a bound of the form $C\exp(-c\,m\,\varepsilon^2)$ with
+$\varepsilon = 1/4$ would decay exponentially in $m$. So no such bound can
+hold uniformly in $n$: a valid bound must account for the small number
+of items, through its exponent or through an additional term.
+
+In Theorem~\ref{the:5}(ii) this role is played by the linear term
+$(c_\ast/T)\,\varepsilon_c$. Call two items in the same register a
+\emph{collision}. Heuristically, at small loads one collision moves a
+summand by about $T/\lambda$, which suggests that $c_\ast/T$ is of order
+$1/\lambda$ and the exponent of order
+$\min(m\varepsilon^2, n\varepsilon)$; we have not proved this estimate of
+$c_\ast$. There is no corresponding effect for overestimation, because
+collisions can only lower the estimate, and indeed
+$\kappa_f \le 2.0002$ at every load.
+\end{remark}
+
+\begin{remark}[Choosing the chord in Theorem~\ref{the:5}]\label{rem:chord}
+For $\lambda \ge 8$ the choice
+$a = 0$, $x_1 = 1/16$ gives the explicit constants of Corollary~\ref{cor:4}. For smaller
+loads our scripts evaluate a finite family of intervals of
+the form $[e^{-\lambda(1+\zeta)}, e^{-\lambda(1-\zeta)}]$ for a few
+values of $\zeta \in (0, 1)$, the same intervals with the left
+endpoint replaced by $0$, and the intervals $[0, x_1]$ with
+$x_1 \in \{1/16, 1/4, 1/2\}$ and $x_1 > x_0$. An interval of the first
+kind says that the linear-counting estimate is within a factor
+$1 \pm \zeta$ of $n$. The two outer terms are bounded by the smaller of
+Lemma~\ref{lem:10}(a), where its condition on the threshold holds, and
+Lemma~\ref{lem:10}(b) with $\theta = x_0$ and
+$w = 0$; the scripts evaluate the latter only for $\lambda < 50$ and
+skip intervals with $x_1 \le 10^{-12}$. The figures and simulations use
+this search at every load, also for $\lambda \ge 8$. The last term is evaluated for the three pairs $(\theta, w)$
+that correspond to the three parts of Corollary~\ref{cor:3}:
+$\theta = \theta^\ast$ with $w = 0$, $\theta = \theta^\ast$ with
+$w = \lceil 2\sqrt n\,\rceil - 1$, and $\theta = 0$ with $w = \infty$. Obtaining a closed form valid for every $n$, as
+Corollary~\ref{cor:3} is for overestimation, remains open.
+\end{remark}
+
+\begin{remark}[Relation to Theorem~\ref{the:2}]
+We noted in Section~\ref{sec:ertl} that $\hat E \le \alpha_\infty m^2/Z$,
+so that Theorem~\ref{the:2} bounds the overestimation of $\hat E$ with
+no prefactor, but with the centre and the constants of the raw
+estimator. In the other direction, the transfer lemma gives an analogue
+of Theorem~\ref{the:2} without negative association: the events
+$\{Z \le z\}$ and $\{Z \ge z\}$ are monotone, so Lemma~\ref{lem:7} with
+$w = \infty$ yields the same bounds with a factor $2$ and with the
+constants of the Poisson model in place of $\mu$ and $\sigma^2$.
+\end{remark}
+
+\begin{remark}[Bias]
+As explained in Section~\ref{sec:ertl}, the centre $n^\ast$ is not the mean
+of $\hat E$. In simulation $\hat E$ has a positive bias of relative order
+$1/m$: about $+0.1\%$ for $m = 1024$ and between $+0.8\%$ and $+1.7\%$ for
+$m = 64$, over the loads of Section~\ref{sec:numerics}. A bias of this size
+is small against the standard error $\beta_f/\sqrt m$ and is not analysed
+here.
+\end{remark}
+
+\section{Numerical evidence}\label{sec:numerics}
+
+The numerical work addresses two questions. How closely do the bounds
+follow the observed tail probabilities? And how well do their variance
+constants describe the fluctuations of the estimators? The two are
+related but distinct: the quadratic term of an exponent can agree
+closely with the observed variance while a prefactor makes the bound
+conservative at moderate deviations, and Figures~\ref{fig:tails},
+\ref{fig:ertlvar} and~\ref{fig:ertltails} show this. We distinguish
+throughout between three things: the interval-arithmetic computation
+that is part of a proof, numerical checks that are not, and simulation.
+
+\paragraph{A computation that is part of a proof.} The proof of
+Lemma~\ref{lem:9} relies on a computation: rigorous upper bounds for
+$\beta_f^2$ on $0.15 \le \lambda \le 8$ and for $\beta_E^2$ on
+$5 \le \lambda \le 8$, obtained in interval arithmetic with directed
+rounding.
+
+\paragraph{Numerical checks of the proofs.} As an independent check on
+the calculations, the scripts evaluate both sides of selected
+inequalities of the proofs, at selected parameters. These checks are
+not exhaustive and not part of the proofs. Some of them truncate a
+series or cap the ranks; where probabilities are compared, an
+allowance for the truncated part is included, computed in floating
+point. For the raw estimator they
+cover:
+\begin{itemize}
+\item the product inequality of Lemma~\ref{lem:1}, by enumeration for
+two and three registers;
+\item the series and the domination of Lemmas~\ref{lem:2}
+and~\ref{lem:3}, and the moment generating function bounds of
+Lemma~\ref{lem:4};
+\item the constants of Lemmas~\ref{lem:5} and~\ref{lem:6} and of
+Corollaries~\ref{cor:1} and~\ref{cor:2}.
+\end{itemize}
+For Ertl's estimator they cover:
+\begin{itemize}
+\item the facts about Poisson windows in Lemma~\ref{lem:7}, for $n$ up
+to $10^6$;
+\item the identities of Lemmas~\ref{lem:8} and~\ref{lem:8b}, against the
+series and against the joint law of one register;
+\item for sketches with two registers, the linearisation step and the
+concentration step of the proof of Theorem~\ref{the:4} (Steps 2 and 3),
+against probabilities computed by enumeration;
+\item Theorem~\ref{the:5}(i), against probabilities computed by
+enumeration for sketches with two and three registers;
+\item the analytic parts of Lemma~\ref{lem:9}, the constants of
+Corollaries~\ref{cor:4} and~\ref{cor:5}, and Proposition~\ref{pro:1} on
+random sketches.
+\end{itemize}
+The moment condition of Theorem~\ref{the:5}(ii) is not checked.
+
+\paragraph{Simulation.} Sketches are drawn from the exact model
+(multinomial counts, then the maximum of geometric ranks by inversion).
+Table~\ref{tab:sims} lists the simulations. In addition, for three
+pairs $(m, n)$, $50\,000$ sketches each were built with a C
+implementation of the sketch that uses a 64-bit Murmur hash, to see
+whether a hash function used in practice behaves differently from the
+ideal model; the results were consistent with it. (That implementation uses the
+rounded constant $0.7213475$ for $\alpha_\infty = 0.72134752\ldots$, which
+by itself lowers an estimate by a relative $2.9\cdot10^{-8}$ at most, and it
+rounds the result to an integer; we make no claim about its other
+floating-point errors.) At the configurations and deviations examined,
+every observed frequency is below the corresponding bound.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.30\textwidth}p{0.36\textwidth}p{0.24\textwidth}}
+\toprule
+Purpose & Parameters & Sketches \\
+\midrule
+Raw estimator, bounds against frequencies & 8 pairs: $m$ from $16$ to $4096$, $n/m$ from $0.5$ to $1000$ & $200\,000$ each ($50\,000$ for $m = 4096$) \\
+Ertl's estimator, bounds against frequencies & 13 pairs: $n/m$ from $0.01$ to $1000$ & $200\,000$ each ($50\,000$ for $m = 4096$) \\
+Figure~\ref{fig:tails} & $m = 128$; $m = 1024$ & $8$ million; $2$ million \\
+Figure~\ref{fig:ertltails} & $m = 1024$, $n/m = 0.5$ and $8$ & $4$ million each \\
+Figure~\ref{fig:ertlvar} & $m = 1024$, 14 loads & $200\,000$ per load \\
+\bottomrule
+\end{tabular}
+\caption{Simulations with the exact model. The figures of tail
+probabilities use larger samples to resolve rarer events.}\label{tab:sims}
+\end{table}
+
+\paragraph{Findings for the raw estimator.} The bounds of
+Theorem~\ref{the:2} follow the shape of the simulated tails over six
+orders of magnitude and stay above them, in part by the polynomial
+factor that Chernoff bounds lose (Figure~\ref{fig:tails}). They are far
+below Chebyshev's inequality and apply where the bounds of~\cite{G26} do
+not (Figure~\ref{fig:rates}). The centre and the constants are stable
+for $n \ge 5m$ and degrade quickly below (Figure~\ref{fig:constants}),
+which is what Corollaries~\ref{cor:1} and~\ref{cor:2} quantify
+(Figure~\ref{fig:needed}). The comparison with independent registers,
+on which the negative-association argument rests, gives away a
+substantial part of the reduction in variance at small loads
+(Figure~\ref{fig:na}).
+
+\paragraph{Findings for Ertl's estimator.} The adjusted constant
+$\beta_f^2$ tracks the simulated variance across five decades of load,
+while the unadjusted $\beta_E^2$ diverges at small loads
+(Figure~\ref{fig:ertlvar}). The bounds of Theorems~\ref{the:4}
+and~\ref{the:5} are most conservative at small deviations, where the
+prefactor $1/\pi^\pm_{n,w}$ has the largest effect
+(Figure~\ref{fig:ertltails}).
+
+\section{Conclusion and open questions}\label{sec:conclusion}
+
+For the raw HyperLogLog estimator, a Chernoff argument that combines
+negative association, exponential domination of the rescaled register
+weights and their exact variance gives explicit bounds with the
+Gaussian rate at large loads. In practical terms, the closed form guarantees $5\%$ accuracy with
+probability $99\%$ from about $5350$ registers when
+$n \ge 5m$, that is $m = 8192$ since it requires a power of two (and
+from about $6350$ for Ertl's estimator when $n \ge 8m$, with no such
+requirement),
+against $2900$ from the normal heuristic and $43\,000$ from Chebyshev's
+inequality. The same analysis shows what goes wrong
+at small loads: the terms of a dyadic sum with negative index are
+missing, and the centre of concentration moves away from $n$.
+
+Ertl's correction restores these terms. To obtain good constants for
+this estimator at every load one must also recover what negative
+association gives away, that is, account for the fact that the total
+number of items is fixed. Conditioning a Poisson model on its number of
+items, after a regression adjustment, does this, and gives
+overestimation bounds that are useful at every load. For
+underestimation the same method gives a bound at every load that must
+be evaluated numerically, and for $n \ge 8m$ the closed two-sided form
+of Corollary~\ref{cor:5}.
+
+Several questions remain open.
+\begin{enumerate}
+\item Can the factor $e\sqrt n$ of Corollary~\ref{cor:3}(a) be replaced
+by a constant while keeping the variance constant $\beta_f^2$?
+\item Is there a closed-form bound for underestimation at every
+cardinality, with an explicit dependence of the linear term on the
+load?
+\item At fixed load, does $m\operatorname{Var}(\hat E)/(n^\ast)^2$
+converge to $\beta_f^2$ as $m \to \infty$, and is the estimator
+asymptotically normal? Together with question 1, this would show that
+the quadratic term of the exponent cannot be improved for bounds with a
+bounded prefactor.
+\item How much do the bounds for the raw estimator improve at moderate
+loads if the same regression adjustment is applied to the sum $Z$?
+\end{enumerate}
+
+The results assume an ideal hash function (but see
+Remark~\ref{rem:hash} on mixed tabulation hashing). They do not cover sparse
+representations, which estimate from stored hash values and not from
+the registers; the maximum-likelihood and martingale
+(historic-inverse-probability) estimators; or estimates of
+intersections.
+
+Finally, the arguments are elementary enough that a formal verification
+seems feasible; negative association has already been
+formalised~\cite{K25}.
+
+\clearpage
+\section*{Use of AI tools}
+
+This work was carried out with substantial use of AI systems, as
+follows.
+\begin{itemize}
+\item The proofs, the code, the figures and the first draft of the text
+were produced with Claude Fable~5.2, a large language model made by
+Anthropic, used through the Claude Code tool under the direction of the
+author.
+\item The proofs and the code were reviewed independently with OpenAI
+Codex using both \texttt{gpt-6.1-sol} and \texttt{gpt-6.3-astra} at high
+reasoning effort.
+\item Selected parts of the proofs (Lemmas~\ref{lem:7}, \ref{lem:8b}
+and~\ref{lem:9}, the proof of Theorem~\ref{the:5} and the constants of
+Corollaries~\ref{cor:4} and~\ref{cor:5}) and the statements quoted from
+the literature were checked again by separate instances of Claude
+Opus~5.6.
+\item The literature search was carried out by an AI agent.
+\item The accompanying scripts evaluate the inequalities of the proofs
+numerically at selected parameters (these checks are not exhaustive),
+and the theorems are compared with simulation
+(Section~\ref{sec:numerics}).
+\end{itemize}
+
+\section*{Code and data}
+
+The scripts that produce every number, check and figure in this paper
+are available at \url{https://github.com/ascv/hll-tail-bounds}. The scripts number the results as in this paper. The
+interval enclosures used in the proof of Lemma~\ref{lem:9} are
+implemented in the script \texttt{verify\_ertl.py}, which also contains
+the numerical checks for Ertl's estimator; those for the raw estimator
+are in \texttt{verify\_lemmas.py}. The simulations are run by
+\texttt{simulate.py} and \texttt{simulate\_ertl.py}.
+
+\begin{thebibliography}{HLMV12}
+\bibitem[A21]{A21} G.~Aletti. Analytical confidence intervals for the
+number of different objects in data streams. \emph{Big Data Research} 25
+(2021), 100248. \href{https://arxiv.org/abs/1909.11564}{arXiv:1909.11564}.
+\bibitem[A+24]{A+24} A.~Aamand, I.~O.~Bercea, J.~B.~T.~Houen, J.~Klausen,
+M.~Thorup. Hashing for sampling-based estimation.
+\href{https://arxiv.org/abs/2411.19394}{arXiv:2411.19394} (2024).
+\bibitem[ASW87]{ASW87} M.~M.~Astrahan, M.~Schkolnick, K.-Y.~Whang.
+Approximating the number of unique values of an attribute without
+sorting. \emph{Inform.\ Syst.} 12 (1987), 11--15.
+\bibitem[B18]{B18} J.~B{\l}asiok. Optimal streaming and tracking distinct
+elements with high probability. \emph{SODA 2018}, 2432--2448. \href{https://arxiv.org/abs/1804.01642}{arXiv:1804.01642}.
+\bibitem[BLM13]{BLM13} S.~Boucheron, G.~Lugosi, P.~Massart.
+\emph{Concentration Inequalities: A Nonasymptotic Theory of Independence.}
+Oxford University Press, 2013.
+\bibitem[BRV11]{BRV11} P.~Boldi, M.~Rosa, S.~Vigna. HyperANF:
+approximating the neighbourhood function of very large graphs on a
+budget. \emph{WWW 2011}, 625--634. \href{https://arxiv.org/abs/1011.5599}{arXiv:1011.5599}.
+\bibitem[C15]{C15} E.~Cohen. All-distances sketches, revisited: HIP
+estimators for massive graphs analysis. \emph{IEEE Trans.\ Knowl.\ Data
+Eng.} 27 (2015), 2320--2334. \href{https://arxiv.org/abs/1306.3284}{arXiv:1306.3284}.
+\bibitem[C94]{C94} K.~P.~Choi. On the medians of gamma distributions and
+an equation of Ramanujan. \emph{Proc.\ Amer.\ Math.\ Soc.} 121 (1994),
+245--251.
+\bibitem[CC12]{CC12} P.~Clifford, I.~A.~Cosma. A statistical analysis of
+probabilistic counting algorithms. \emph{Scand.\ J.\ Statist.} 39 (2012),
+1--14. \href{https://arxiv.org/abs/0801.3552}{arXiv:0801.3552}.
+\bibitem[CG06]{CG06} P.~Chassaing, L.~Gerin. Efficient estimation of the
+cardinality of large data sets. \emph{Fourth Colloquium on Mathematics
+and Computer Science}, DMTCS Proceedings AG, 2006, 419--422.
+\href{https://arxiv.org/abs/math/0701347}{arXiv:math/0701347}.
+\bibitem[CVM22]{CVM22} S.~Chakraborty, N.~V.~Vinodchandran, K.~S.~Meel.
+Distinct elements in streams: an algorithm for the (text) book.
+\emph{ESA 2022}, LIPIcs 244, 34:1--34:6. \href{https://arxiv.org/abs/2301.10191}{arXiv:2301.10191}.
+\bibitem[DF03]{DF03} M.~Durand, P.~Flajolet. LogLog counting of large
+cardinalities. \emph{ESA 2003}, LNCS 2832, 605--617.
+\bibitem[DKRT15]{DKRT15} S.~Dahlgaard, M.~B.~T.~Knudsen, E.~Rotenberg,
+M.~Thorup. Hashing for statistics over $k$-partitions. \emph{FOCS 2015}, 1292--1310.
+\href{https://arxiv.org/abs/1411.7191}{arXiv:1411.7191}.
+\bibitem[DR98]{DR98} D.~Dubhashi, D.~Ranjan. Balls and bins: a study in
+negative dependence. \emph{Random Structures \& Algorithms} 13 (1998),
+99--124.
+\bibitem[DTT22]{DTT22} C.~Dickens, J.~Thaler, D.~Ting. Order-invariant
+cardinality estimators are differentially private. \emph{NeurIPS 2022}, 15204--15216.
+\href{https://arxiv.org/abs/2203.15400}{arXiv:2203.15400}.
+\bibitem[E17]{E17} O.~Ertl. New cardinality estimation methods for
+HyperLogLog sketches. \href{https://arxiv.org/abs/1706.07290}{arXiv:1706.07290} (2017).
+\bibitem[FFGM07]{FFGM07} P.~Flajolet, \'E.~Fusy, O.~Gandouet, F.~Meunier.
+HyperLogLog: the analysis of a near-optimal cardinality estimation
+algorithm. \emph{AofA 2007}, DMTCS Proceedings AH, 2007, 137--156.
+\bibitem[FM85]{FM85} P.~Flajolet, G.~N.~Martin. Probabilistic counting
+algorithms for data base applications. \emph{J.\ Comput.\ System Sci.} 31
+(1985), 182--209.
+\bibitem[G09]{G09} F.~Giroire. Order statistics and estimating
+cardinalities of massive data sets. \emph{Discrete Appl.\ Math.} 157
+(2009), 406--427.
+\bibitem[G26]{G26} L.~Gerin. HyperLogLog for probabilists.
+\href{https://arxiv.org/abs/2607.22063}{arXiv:2607.22063} (2026).
+\bibitem[HLMV12]{HLMV12} A.~Helmi, J.~Lumbroso, C.~Mart\'{\i}nez,
+A.~Viola. Data streams as random permutations: the distinct element
+problem. \emph{AofA 2012}, DMTCS Proceedings AQ, 323--338.
+\bibitem[HNH13]{HNH13} S.~Heule, M.~Nunkesser, A.~Hall. HyperLogLog in
+practice: algorithmic engineering of a state of the art cardinality
+estimation algorithm. \emph{EDBT 2013}, 683--692.
+\bibitem[HTC23]{HTC23} J.~Hehir, D.~Ting, G.~Cormode. Sketch-flip-merge:
+mergeable sketches for private distinct counting. \emph{ICML 2023}, PMLR 202, 12846--12865.
+\href{https://arxiv.org/abs/2302.02056}{arXiv:2302.02056}.
+\bibitem[JLS24]{JLS24} S.~Janson, J.~Lumbroso, R.~Sedgewick.
+Bit-array-based alternatives to HyperLogLog. \emph{AofA 2024}, LIPIcs 302,
+5:1--5:19.
+\bibitem[JP83]{JP83} K.~Joag-Dev, F.~Proschan. Negative association of
+random variables with applications. \emph{Ann.\ Statist.} 11 (1983),
+286--295.
+\bibitem[K23]{K23} E.~Karayel. An embarrassingly parallel optimal-space
+cardinality estimation algorithm. \emph{APPROX/RANDOM 2023}, LIPIcs 275,
+35:1--35:22.
+\href{https://arxiv.org/abs/2307.00985}{arXiv:2307.00985}.
+\bibitem[K25]{K25} E.~Karayel. Negatively associated random variables.
+\emph{Archive of Formal Proofs}, 2025.
+\bibitem[KNW10]{KNW10} D.~M.~Kane, J.~Nelson, D.~P.~Woodruff. An optimal
+algorithm for the distinct elements problem. \emph{PODS 2010}, 41--52.
+\bibitem[KP22]{KP22} M.~Karppa, R.~Pagh. HyperLogLogLog: cardinality
+estimation with one log more. \emph{KDD 2022}, 753--761. \href{https://arxiv.org/abs/2205.11327}{arXiv:2205.11327}.
+\bibitem[L10]{L10} J.~Lumbroso. An optimal cardinality estimation
+algorithm based on order statistics and its full analysis. \emph{AofA
+2010}, DMTCS Proceedings AM, 489--504.
+\bibitem[LU22]{LU22} A.~{\L}ukasiewicz, P.~Uzna\'nski. Cardinality
+estimation using Gumbel distribution. \emph{ESA 2022}, LIPIcs 244, 76:1--76:13. \href{https://arxiv.org/abs/2008.07590}{arXiv:2008.07590}.
+\bibitem[PSN10]{PSN10} O.~Papapetrou, W.~Siberski, W.~Nejdl. Cardinality
+estimation and dynamic length adaptation for Bloom filters.
+\emph{Distrib.\ Parallel Databases} 28 (2010), 119--156.
+\bibitem[PW21]{PW21} S.~Pettie, D.~Wang. Information theoretic limits of
+cardinality estimation: Fisher meets Shannon. \emph{STOC 2021}, 556--569.
+\href{https://arxiv.org/abs/2007.08051}{arXiv:2007.08051}.
+\bibitem[T14]{T14} D.~Ting. Streamed approximate counting of distinct
+elements: beating optimal batch methods. \emph{KDD 2014}, 442--451.
+\bibitem[WP23]{WP23} D.~Wang, S.~Pettie. Better cardinality estimators
+for HyperLogLog, PCSA, and beyond. \emph{PODS 2023}, 317--327. \href{https://arxiv.org/abs/2208.10578}{arXiv:2208.10578}
+(the arXiv version is titled ``Simpler and better cardinality estimators
+for HyperLogLog and PCSA'').
+\bibitem[WVT90]{WVT90} K.-Y.~Whang, B.~T.~Vander-Zanden, H.~M.~Taylor. A
+linear-time probabilistic counting algorithm for database applications.
+\emph{ACM Trans.\ Database Syst.} 15 (1990), 208--229.
+\end{thebibliography}
+
+\end{document}

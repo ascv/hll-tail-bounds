@@ -1,0 +1,33 @@
+Lemma 1: product inequality for the registers (exact, m = 2 and 3)
+  [ok] E[prod] <= prod E: max ratio 0.99952561336
+Lemma 2: E[X^j] from the cdf equals the direct sum over the pmf
+  [ok] moment formula: max abs difference 5.35e-51
+Lemma 3: P(Y >= u) <= exp(-u)
+  [ok] exponential domination: max of log P(Y>=u) + u = 1.35e-43
+Lemma 4: central moments and the two moment generating functions
+  [ok] central moments (k = 3..15): max ratio to the bound 0.32019
+  [ok] right MGF (sub-gamma): max ratio to the bound 0.99302
+  [ok] left MGF (Bennett): max ratio to the bound 1.0
+Lemma 5: sum over all integers k of (lam 2^-k)^j exp(-lam 2^-k)
+  [ok] theta_1: observed 9.884e-6 <= Fourier bound 9.884e-6 <= claimed 9.9e-6
+  [ok] theta_2: observed 9.014e-5 <= Fourier bound 9.014e-5 <= claimed 9.02e-5
+  [ok] theta_3: observed 0.0004184 <= Fourier bound 0.0004184 <= claimed 0.000419
+  [ok] theta_4: observed 0.001332 <= Fourier bound 0.001332 <= claimed 0.00134
+  [ok] |Gamma(1 + i tau)|: sqrt(pi tau / sinh(pi tau)) = 4.94222e-6
+Lemma 6 and Corollaries 1, 2: constants for m >= 64, n >= 5m
+  [ok] mu lower bound: min slack 6.3e-7
+  [ok] mu upper bound: max excess -1.84e-6
+  [ok] sigma^2 lower bound: min slack 0.000461
+  [ok] sigma^2 upper bound: max excess -0.000341
+  [ok] beta^2 <= 1.095: max beta^2 on the grid 1.07962
+  [ok] kappa <= 2.605: max kappa on the grid 2.58128
+  [ok] bias: n~/n >= 1 - 1.08/m - 3e-4: min of n~/n + 1.08/m = 0.99975794
+  [ok] bias: n~/n <= 1 + 2.6e-4: max n~/n = 1.0002551
+  the arithmetic of Lemma 6 and Corollary 1 (m >= 64, n >= 320), redone:
+    mu in [0.718707, 0.721355], sigma^2 in [0.547329, 0.565579]
+  [ok] derived beta^2: 1.09494 <= 1.095
+  [ok] derived kappa: c = 1.87186, kappa = 2.60448 <= 2.605
+  [ok] denominators <= 2.2 (1 + 1.2 eps)^2: for eps in (0, 1)
+    asymptotic values: alpha_inf = 0.721348, beta^2 = 1.079442, beta = 1.038962
+
+All checks passed.

@@ -1,0 +1,397 @@
+"""Constants and tail bounds for Ertl's improved estimator (paper/paper.tex).
+
+Estimator (ideal hash, unbounded ranks):
+
+    D = Z + m * phi(C0 / m),     E_hat = ALPHA_INF * m^2 / D,
+
+where Z = sum_j 2^-M_j, C0 is the number of empty registers and
+phi(x) = sigma(x) - x = sum_{k>=1} 2^(k-1) x^(2^k).
+
+Everything here is computed in the Poisson model P_lam: registers are
+independent, register j receives N_j ~ Poisson(lam) items and M_j is the
+largest of N_j geometric ranks, so P(M_j <= k) = exp(-lam 2^-k). The model
+with exactly n items is P_lam conditioned on sum_j N_j = n (lam = n/m).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import mpmath as mp
+import numpy as np
+from scipy.optimize import minimize_scalar
+from scipy.special import gammaln, logsumexp
+
+mp.mp.dps = 40
+Real = Any
+
+ALPHA_INF = 1 / (2 * math.log(2))
+
+
+# ------------------------------------------------------------------ phi
+
+def phi(x) -> Real:
+    """phi(x) = sum_{k>=1} 2^(k-1) x^(2^k), 0 <= x < 1."""
+    x = mp.mpf(x)
+    if x == 0:
+        return mp.mpf(0)
+    total, k = mp.mpf(0), 1
+    while True:
+        term = mp.mpf(2) ** (k - 1) * x ** (2**k)
+        total += term
+        if term < mp.mpf(10) ** -45 * (1 + total):
+            return total
+        k += 1
+
+
+def dphi(x) -> Real:
+    """phi'(x) = sum_{k>=1} 2^(2k-1) x^(2^k - 1)."""
+    x = mp.mpf(x)
+    if x == 0:
+        return mp.mpf(0)
+    total, k = mp.mpf(0), 1
+    while True:
+        term = mp.mpf(2) ** (2 * k - 1) * x ** (2**k - 1)
+        total += term
+        if term < mp.mpf(10) ** -45 * (1 + total):
+            return total
+        k += 1
+
+
+def sigma(x) -> Real:
+    return mp.mpf(x) + phi(x)
+
+
+def estimator(z, c0, m):
+    """Ertl's estimate from Z and the number of empty registers (floats or arrays)."""
+    x = np.asarray(c0, dtype=float) / m
+    ph = np.zeros_like(x)
+    p = x * x
+    w = 1.0
+    for _ in range(60):
+        ph = ph + w * p
+        p = p * p
+        w *= 2.0
+    with np.errstate(divide="ignore"):
+        return np.where(x >= 1.0, 0.0, ALPHA_INF * m * m / (np.asarray(z, dtype=float) + m * ph))
+
+
+# ------------------------------------------------- one register, exact series
+
+def _moment(lam: Real, r: int, terms: int = 300) -> Real:
+    """E[2^(-r M)] = (1 - 2^-r) sum_{k>=0} 2^(-rk) exp(-lam 2^-k)."""
+    return (1 - mp.mpf(2) ** -r) * mp.fsum(
+        mp.mpf(2) ** (-r * k) * mp.exp(-lam * mp.mpf(2) ** -k) for k in range(terms))
+
+
+def _g2(lam: Real, terms: int = 300) -> Real:
+    """G_2 = sum_{k>=0} u_k^2 exp(-u_k), u_k = lam 2^-k."""
+    return mp.fsum((lam * mp.mpf(2) ** -k) ** 2 * mp.exp(-lam * mp.mpf(2) ** -k)
+                   for k in range(terms))
+
+
+@dataclass
+class Constants:
+    """Per-register constants of the overestimation bound (Theorem 4)."""
+
+    lam: Real
+    T: Real          # E[V] = F_1(lam) / (2 lam)
+    x0: Real         # exp(-lam)
+    a1: Real         # phi'(x0)
+    c0: Real         # phi(x0) - a1 x0
+    var_v: Real      # Var(V)
+    cov_vn: Real     # Cov(V, N)
+
+    @property
+    def theta_star(self) -> Real:
+        """The variance-optimal tilt, -Cov(V, N) / Var(N)."""
+        return -self.cov_vn / self.lam
+
+    def theta(self, tilt: float) -> Real:
+        return tilt * self.theta_star
+
+    def beta2(self, tilt: float = 0.0) -> Real:
+        th = self.theta(tilt)
+        return (self.var_v + th**2 * self.lam + 2 * th * self.cov_vn) / self.T**2
+
+    def kappa(self, tilt: float = 0.0) -> Real:
+        """(T - inf U) / T for 0 <= tilt <= 1 (then theta <= 1 + a1)."""
+        th = self.theta(tilt)
+        return (self.T - self.c0 + th * (self.lam - 1)) / self.T
+
+    @property
+    def centre_ratio(self) -> Real:
+        """n-tilde / n = ALPHA_INF / (lam T) = 1 / (1 + theta_1(lam))."""
+        return mp.mpf(ALPHA_INF) / (self.lam * self.T)
+
+
+def constants(lam) -> Constants:
+    lam = mp.mpf(lam)
+    x0 = mp.exp(-lam)
+    e1, e2 = _moment(lam, 1), _moment(lam, 2)
+    a1, ph = dphi(x0), phi(x0)
+    T = e1 + ph
+    var_v = e2 - e1**2 + a1**2 * x0 * (1 - x0) + 2 * a1 * x0 * (1 - e1)
+    cov_vn = -_g2(lam) / (2 * lam) - lam * a1 * x0
+    return Constants(lam, T, x0, a1, ph - a1 * x0, var_v, cov_vn)
+
+
+# -------------------------------------------------------------- Theorem 4
+
+def poisson_window(n: int, w: float, side: str) -> float:
+    """P(n <= Poisson(n) <= n + w) for side '+', P(n - w <= Poisson(n) <= n) for '-'."""
+    if w == math.inf:
+        ks = np.arange(n, n + int(12 * math.sqrt(n)) + 60) if side == "+" else np.arange(0, n + 1)
+    elif side == "+":
+        ks = np.arange(n, n + int(w) + 1)
+    else:
+        ks = np.arange(max(0, n - int(w)), n + 1)
+    return float(np.exp(logsumexp(-n + ks * math.log(n) - gammaln(ks + 1))))
+
+
+def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
+               c: Constants | None = None) -> float:
+    """Theorem 4: bound on P_n(E_hat >= (1 + eps) n-tilde)."""
+    c = c or constants(mp.mpf(n) / m)
+    if tilt == 0:
+        w = math.inf
+    shift = 0 if tilt == 0 else c.theta(tilt) * w / (m * c.T)
+    e = mp.mpf(eps) / (1 + eps) - shift
+    if e <= 0:
+        return 1.0
+    rate = m * e**2 / (2 * (c.beta2(tilt) + c.kappa(tilt) * e / 3))
+    return min(1.0, float(mp.exp(-rate)) / poisson_window(n, w, "+"))
+
+
+def over_bound_best(eps: float, n: int, m: int) -> float:
+    c = constants(mp.mpf(n) / m)
+    w2 = math.ceil(2 * math.sqrt(n)) - 1
+    return min(over_bound(eps, n, m, 0.0, math.inf, c),
+               over_bound(eps, n, m, 1.0, 0, c),
+               over_bound(eps, n, m, 1.0, w2, c))
+
+
+# ------------------------------------------- joint law of (N, M), as arrays
+
+def joint_atoms(lam: float, need_n: bool = True):
+    """Arrays (k, j, logp) over the atoms of (N, M) in the Poisson model.
+
+    If need_n is False only the law of M is returned (k is None)."""
+    jmax = 70 + max(0, int(math.log2(max(lam, 1.0))))
+    j = np.arange(0, jmax + 1)
+    if not need_n:
+        cdf = np.exp(-lam * np.exp2(-j.astype(float)))
+        # P(M = j) = cdf(j) - cdf(j-1) = -cdf(j) * expm1(-lam 2^-j)
+        pm = -cdf * np.expm1(-lam * np.exp2(-j.astype(float)))
+        pm[0] = math.exp(-lam)
+        with np.errstate(divide="ignore"):
+            return None, j, np.log(pm)
+    lo = max(1, int(lam - 12 * math.sqrt(lam) - 60))
+    hi = int(lam + 12 * math.sqrt(lam) + 60)
+    k = np.arange(lo, hi + 1)
+    kk, jj = np.meshgrid(k, j[1:], indexing="ij")
+    logpk = -lam + kk * math.log(lam) - gammaln(kk + 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        a = kk * np.log1p(-np.exp2(-jj.astype(float)))
+        b = np.where(jj == 1, -np.inf, kk * np.log1p(-np.exp2(1.0 - jj)))
+        logcond = a + np.log(-np.expm1(b - a))
+    ks = np.concatenate([[0], kk.ravel()])
+    js = np.concatenate([[0], jj.ravel()])
+    lp = np.concatenate([[-lam], (logpk + logcond).ravel()])
+    return ks, js, lp
+
+
+@dataclass
+class Linear:
+    """A statistic sum_j [h(M_j) + theta (N_j - lam)] in the Poisson model,
+    for a monotone h.
+
+    The moment generating function is computed from the exact series of
+    the paper (Section 14), with the tail of the series bounded from
+    above, so Chernoff bounds built on it are upper bounds up to floating
+    point rounding. `u` and `logp` list the atoms of (N, M) in a window
+    around the mean of N; they are used for moments and for tests only."""
+
+    lam: float
+    theta: float
+    hj: np.ndarray      # h(0), ..., h(J)
+    h_inf: float        # lim h(k)
+    u: np.ndarray       # values of h(M) + theta (N - lam) on the atoms
+    logp: np.ndarray
+
+    @property
+    def mean(self) -> float:
+        return float(np.sum(np.exp(self.logp) * self.u))
+
+    @property
+    def var(self) -> float:
+        p = np.exp(self.logp)
+        mu = np.sum(p * self.u)
+        return float(np.sum(p * (self.u - mu) ** 2))
+
+    def log_mgf(self, s: float) -> float:
+        """ln E exp(s [h(M) + theta (N - lam)]), from
+        E[z^N g(M)] = g(0) e^-lam + sum_{k>=1} g(k) e^{-lam + lam z (1 - 2^-k)} (1 - e^{-lam z 2^-k})."""
+        lam = self.lam
+        if s * self.theta > 600:
+            return math.inf
+        lz = s * self.theta
+        z = math.exp(lz)
+        k = np.arange(1, len(self.hj))
+        pw = np.exp2(-k.astype(float))
+
+        def log1mexp(x, logx):
+            # ln(1 - e^-x); for x so small that it underflows, ln x
+            with np.errstate(divide="ignore"):
+                return np.where(x < 1e-290, logx, np.log(-np.expm1(-np.maximum(x, 1e-290))))
+
+        logx = math.log(lam) + lz + np.log(pw)
+        terms = s * self.hj[1:] - lam + lam * z * (1 - pw) + log1mexp(lam * z * pw, logx)
+        tail = (max(s * self.hj[-1], s * self.h_inf) - lam + lam * z
+                + float(log1mexp(lam * z * pw[-1:], logx[-1:])[0]))
+        total = logsumexp(np.concatenate([[s * self.hj[0] - lam, tail], terms]))
+        return float(total - s * self.theta * lam)
+
+    def chernoff_upper(self, m: int, x: float) -> float:
+        """ln of the Chernoff bound on P(sum_j U_j >= x)."""
+        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        return _minimise(lambda t: -t * scale * x + m * self.log_mgf(t * scale))
+
+    def chernoff_lower(self, m: int, x: float) -> float:
+        """ln of the Chernoff bound on P(sum_j U_j <= x)."""
+        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        return _minimise(lambda t: t * scale * x + m * self.log_mgf(-t * scale))
+
+    def moment_scale(self, qmax: int = 80) -> float:
+        """Smallest c with E[(U - EU)_+^q] <= q! Var c^(q-2) / 2 for 3 <= q <= qmax,
+        on the listed atoms. This is a lower estimate of the constant c of
+        Theorem 5, not a certificate: moments beyond qmax are not checked."""
+        w = np.maximum(self.u - self.mean, 0.0)
+        pos = w > 0
+        lw, lp = np.log(w[pos]), self.logp[pos]
+        v = self.var
+        best = 0.0
+        for q in range(3, qmax + 1):
+            lmom = logsumexp(lp + q * lw)
+            best = max(best, math.exp((lmom + math.log(2) - gammaln(q + 1) - math.log(v)) / (q - 2)))
+        return best
+
+
+def _minimise(f: Callable[[float], float]) -> float:
+    """Minimum of a convex function on t >= 0 (f(0) = 0)."""
+    hi = 1.0
+    while f(2 * hi) < f(hi) and hi < 1e12:
+        hi *= 2
+    res = minimize_scalar(f, bounds=(0.0, 2 * hi), method="bounded",
+                          options={"xatol": 1e-10 * hi})
+    return min(0.0, float(res.fun))
+
+
+def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0,
+           h_inf: float | None = None) -> Linear:
+    """h must be monotone. Its limit h_inf is taken to be h(4000) unless
+    given, which is right for the functions used here: a constant plus
+    multiples of 2^-k and of the indicator of k = 0."""
+    k, j, lp = joint_atoms(lam, need_n=theta != 0)
+    u = h(j).astype(float)
+    if theta != 0:
+        assert k is not None
+        u = u + theta * (k - lam)
+    jmax = 70 + max(0, int(math.log2(max(lam, 1.0))))
+    hj = h(np.arange(0, jmax + 1)).astype(float)
+    if h_inf is None:
+        h_inf = float(h(np.array([4000]))[0])
+    return Linear(lam, theta, hj, h_inf, u, lp)
+
+
+# ------------------------------------------------- empty registers (Lemma 11)
+
+def _kl(q: float, logp: float) -> float:
+    """KL(q || p) for Bernoulli laws, given ln p (p may underflow)."""
+    out = 0.0
+    if q > 0:
+        out += q * (math.log(q) - logp)
+    if q < 1:
+        out += (1 - q) * (math.log1p(-q) - math.log1p(-math.exp(logp)))
+    return out
+
+
+def _empty_linear(lam: float) -> Linear:
+    return linear(lam, lambda j: (j == 0).astype(float), theta=math.exp(-lam))
+
+
+def empty_upper(q: float, n: int, m: int) -> float:
+    """Lemma 11: bound on P_n(C0 >= m q). Minimum of the binomial (negative
+    association) bound and the conditioned bound with theta = x0, w = 0."""
+    lam = n / m
+    logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
+    if q >= 1:
+        return 0.0
+    out = 1.0
+    if math.log(q) > logp0:
+        out = math.exp(-m * _kl(q, logp0))
+    if lam < 50:
+        cond = math.exp(_empty_linear(lam).chernoff_upper(m, m * q)) / poisson_window(n, 0, "-")
+        out = min(out, cond)
+    return min(out, 1.0)
+
+
+def empty_lower(q: float, n: int, m: int) -> float:
+    """Lemma 11: bound on P_n(C0 <= m q)."""
+    lam = n / m
+    logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
+    out = 1.0
+    if q <= 0:
+        out = math.exp(m * math.log1p(-math.exp(logp0)))
+    elif math.log(q) < logp0:
+        out = math.exp(-m * _kl(q, logp0))
+    if lam < 50:
+        cond = math.exp(_empty_linear(lam).chernoff_lower(m, m * q)) / poisson_window(n, 0, "+")
+        out = min(out, cond)
+    return min(out, 1.0)
+
+
+# -------------------------------------------------------------- Theorem 5
+
+def under_bound(eps: float, n: int, m: int, a: float, x1: float,
+                tilt: float = 1.0, w: float = 0) -> tuple[float, float, float]:
+    """Theorem 5: the three terms bounding P_n(E_hat <= (1 - eps) n-tilde):
+    (P(C0 > m x1), P(C0 < m a), chord term)."""
+    lam = n / m
+    c = constants(lam)
+    T = float(c.T)
+    fa, f1 = float(phi(a)), float(phi(x1))
+    slope = (f1 - fa) / (x1 - a)
+    const = fa - slope * a
+    theta = float(c.theta(tilt))
+    if tilt == 0:
+        w = math.inf
+    lin = linear(lam, lambda j: np.exp2(-j.astype(float)) + slope * (j == 0) + const, theta)
+    d = m * T / (1 - eps)
+    x = d - (0 if tilt == 0 else theta * w)
+    main = math.exp(lin.chernoff_upper(m, x))
+    main = min(1.0, main / poisson_window(n, w, "-"))
+    left = empty_lower(a, n, m) if a > 0 else 0.0
+    return empty_upper(x1, n, m), left, main
+
+
+def under_bound_best(eps: float, n: int, m: int) -> float:
+    """Minimise Theorem 5 over a small family of chords [a, x1] and the three
+    standard choices of (tilt, w). Any choice gives a valid bound."""
+    lam = n / m
+    x0 = math.exp(-lam)
+    chords = []
+    for eta in (0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3, 0.37, 0.45, 0.6, 0.8):
+        x1 = math.exp(-lam * (1 - eta))
+        chords += [(0.0, x1), (math.exp(-lam * (1 + eta)), x1)]
+    chords += [(0.0, x1) for x1 in (1 / 16, 1 / 4, 1 / 2) if x1 > x0]
+    w2 = math.ceil(2 * math.sqrt(n)) - 1
+    best = 1.0
+    for a, x1 in chords:
+        if not (x1 > 1e-12 and a < x1 < 1):
+            continue
+        for tilt, w in ((0.0, math.inf), (1.0, 0), (1.0, w2)):
+            best = min(best, sum(under_bound(eps, n, m, a, x1, tilt, w)))
+    return best
