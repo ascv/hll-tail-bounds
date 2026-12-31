@@ -233,6 +233,37 @@ def check_exact() -> None:
 
 # ------------------------------------------------------------------ Bennett
 
+def occupancy(n: int, m: int) -> list[Fraction]:
+    """Exact law of the number of empty registers after n items."""
+    p = [Fraction(0)] * m + [Fraction(1)]
+    for _ in range(n):
+        q = [Fraction(0)] * (m + 1)
+        for e in range(m + 1):
+            if p[e]:
+                q[e] += p[e] * Fraction(m - e, m)
+                if e:
+                    q[e - 1] += p[e] * Fraction(e, m)
+        p = q
+    return p
+
+
+def check_empty() -> None:
+    """Lemma 11 as the scripts evaluate it, on both sides of every atom."""
+    worst, zeros, count = 0.0, 0, 0
+    for n, m in [(1, 1), (3, 2), (5, 8), (8, 8), (20, 8), (40, 12), (12, 40), (1, 30), (60, 30)]:
+        p = occupancy(n, m)
+        for c in range(m + 1):
+            for q in (c / m, (c - 0.5) / m, (c + 0.5) / m, c / m - 1e-12, c / m + 1e-12):
+                up = float(sum(p[e] for e in range(m + 1) if e >= Fraction(q) * m))
+                lo = float(sum(p[e] for e in range(m + 1) if e <= Fraction(q) * m))
+                bu, bl = he.empty_upper(q, n, m), he.empty_lower(q, n, m)
+                worst = max(worst, up - bu, lo - bl)
+                zeros += (bu == 0 and up > 0) + (bl == 0 and lo > 0)
+                count += 2
+    check("bounds on the number of empty registers >= exact probability",
+          worst <= 1e-12 and zeros == 0, f"max excess {worst:.1e} in {count} cases")
+
+
 def check_bennett() -> None:
     print("4. Proof of Theorem 4: Bennett's bound for the tilted summand")
     worst = -math.inf
@@ -536,6 +567,7 @@ if __name__ == "__main__":
     check_identities()
     check_transfer()
     check_exact()
+    check_empty()
     check_bennett()
     check_uniform(args.quick)
     check_cor4()

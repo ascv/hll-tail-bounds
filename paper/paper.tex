@@ -2653,7 +2653,15 @@ $1 \pm \zeta$ of $n$. The two outer terms are bounded by the smaller of
 Lemma~\ref{lem:10}(a), where its condition on the threshold holds, and
 Lemma~\ref{lem:10}(b) with $\theta = x_0$ and
 $w = 0$; the scripts evaluate the latter only for $\lambda < 50$ and
-skip intervals with $x_1 \le 10^{-12}$. The figures and simulations use
+skip intervals with $x_1 \le 10^{-12}$. The values of $\zeta$ are
+thirteen fixed ones between $0.05$ and $0.8$ and, where they are below
+$0.05$, the values
+$\zeta = z\sqrt{x_0(1-x_0)/m}\,/(\lambda x_0)$ with
+$z \in \{3, 4, 5, 6, 8, 10, 14, 20\}$, for which the endpoints are
+about $z$ standard deviations of the fraction of empty registers away
+from $x_0$; these matter when $m$ is large and the load is small. For
+$n \ge 8m$ the scripts also take the bound of
+Corollary~\ref{cor:4}. The figures and simulations use
 this search at every load, also for $\lambda \ge 8$. The last term is evaluated for the three pairs $(\theta, w)$
 that correspond to the three parts of Corollary~\ref{cor:3}:
 $\theta = \theta^\ast$ with $w = 0$, $\theta = \theta^\ast$ with

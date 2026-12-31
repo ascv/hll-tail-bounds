@@ -344,7 +344,7 @@ class Linear:
         mu = np.sum(p * self.u)
         return float(np.sum(p * (self.u - mu) ** 2))
 
-    def log_mgf(self, s: float) -> float:
+    def log_mgf(self, s: float, pad: float = 0.0) -> float:
         """ln E exp(s [h(M) + theta (N - lam)]), from
         E[z^N g(M)] = g(0) e^-lam + sum_{k>=1} g(k) e^{-lam + lam z (1 - 2^-k)} (1 - e^{-lam z 2^-k}).
 
@@ -355,7 +355,13 @@ class Linear:
 
         the mean of g(M) at load L. It is computed in this form: adding
         the exponents -lam + lam z (1 - 2^-k) directly loses every digit
-        once lam is near 10^16."""
+        once lam is near 10^16.
+
+        With pad > 0 the result is raised by an allowance for rounding:
+        the exponent of every term of the sum is increased by pad times
+        the size of the numbers it was computed from, and so is the
+        common factor. A term that carries no weight in the sum then
+        adds nothing, however large its exponent is."""
         lam = self.lam
         lz = s * self.theta
         if lz > 600:
@@ -370,42 +376,45 @@ class Linear:
                 return np.where(x < 1e-290, logx, np.log(-np.expm1(-np.maximum(x, 1e-290))))
 
         logx = math.log(lam) + lz + np.log(pw)
-        terms = s * self.hj[1:] - load * pw + log1mexp(load * pw, logx)
-        tail = (max(s * self.hj[-1], s * self.h_inf)
-                + float(log1mexp(load * pw[-1:], logx[-1:])[0]))
-        total = logsumexp(np.concatenate([[s * self.hj[0] - load, tail], terms]))
-        return float(total + lam * _expm1_minus(lz))
+        l1 = log1mexp(load * pw, logx)
+        terms = s * self.hj[1:] - load * pw + l1
+        s_tail = max(s * self.hj[-1], s * self.h_inf)
+        tail = s_tail + float(l1[-1])
+        first = s * self.hj[0] - load
+        common = lam * _expm1_minus(lz)
+        if pad:
+            rel = 1 + abs(lz)       # e^x carries the relative error of x times |x|
+            terms = terms + pad * (1 + np.abs(s * self.hj[1:]) + load * pw * rel + np.abs(l1))
+            tail += pad * (1 + abs(s_tail) + abs(float(l1[-1])))
+            first += pad * (1 + abs(s * self.hj[0]) + load * rel)
+            common += pad * abs(common) * (1 + rel)
+        total = logsumexp(np.concatenate([[first, tail], terms]))
+        return float(total + common)
 
-    def _allowance(self, m: int, x: float, s: float) -> float:
-        """Allowance for rounding in the Chernoff exponent -s x + m log_mgf(s).
+    def chernoff_upper(self, m: int, x: float) -> float:
+        """ln of the Chernoff bound on P(sum_j U_j >= x), with an allowance
+        for rounding (see `_exponent`)."""
+        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        return _minimise(lambda t: self._exponent(m, x, t * scale))
+
+    def chernoff_lower(self, m: int, x: float) -> float:
+        """ln of the Chernoff bound on P(sum_j U_j <= x), with the same allowance."""
+        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        return _minimise(lambda t: self._exponent(m, x, -t * scale))
+
+    def _exponent(self, m: int, x: float, s: float) -> float:
+        """-s x + m log_mgf(s), raised by an allowance for rounding.
 
         The exponent is a difference of terms of order m, each known to
         about one part in 10^16, so its error grows with m: at m = 2^56
-        it is of order 10, which without this term gave bounds below the
-        true probability. The allowance is ROUNDING times the size of
-        every term that enters. It is a margin, not a proved error bound.
-        It is below 1e-8 for m <= 2^20. Near m = 2^45 it reaches the
-        size of the exponent of a deviation of a few standard errors, and
-        from about m = 2^50 the bound for such a deviation is trivial. For
-        a fixed relative deviation the exponent grows with m as fast as
-        the allowance, and the bound stays informative."""
-        if s * self.theta > 600:
-            return math.inf
-        hmax = max(float(np.max(np.abs(self.hj))), abs(self.h_inf))
-        common = abs(self.lam * _expm1_minus(s * self.theta))
-        return ROUNDING * (m * (1 + abs(s) * hmax + common) + abs(s * x))
-
-    def chernoff_upper(self, m: int, x: float) -> float:
-        """ln of the Chernoff bound on P(sum_j U_j >= x), plus the allowance."""
-        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
-        return _minimise(lambda t: -t * scale * x + m * self.log_mgf(t * scale)
-                         + self._allowance(m, x, t * scale))
-
-    def chernoff_lower(self, m: int, x: float) -> float:
-        """ln of the Chernoff bound on P(sum_j U_j <= x), plus the allowance."""
-        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
-        return _minimise(lambda t: t * scale * x + m * self.log_mgf(-t * scale)
-                         + self._allowance(m, x, t * scale))
+        it is of order 10, which without an allowance gave bounds below
+        the true probability. The allowance is ROUNDING times the size of
+        the numbers that enter, weighted as in `log_mgf`. It is a margin,
+        not a proved error bound. It grows in proportion to m, and it
+        makes the bound trivial where the exponent itself is not much
+        larger than m * ROUNDING: for m = 2^50 that is a deviation of a
+        few standard errors."""
+        return -s * x + ROUNDING * abs(s * x) + m * self.log_mgf(s, ROUNDING)
 
     def moment_scale(self, qmax: int = 80) -> float:
         """Smallest c with E[(U - EU)_+^q] <= q! Var c^(q-2) / 2 for 3 <= q <= qmax,
@@ -471,16 +480,29 @@ def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0
 
 # ------------------------------------------------- empty registers (Lemma 11)
 
-def _kl(q: float, logp: float) -> float:
-    """KL(q || p) for Bernoulli laws, given ln p (p may underflow), less
-    an allowance for rounding: the two terms have opposite signs and
-    nearly cancel when q is close to p. Never negative."""
-    a = b = 0.0
-    if q > 0:
-        a = q * (math.log(q) - logp)
-    if q < 1:
-        b = (1 - q) * (math.log1p(-q) - math.log1p(-math.exp(logp)))
-    return max(0.0, a + b - ROUNDING * (abs(a) + abs(b)))
+def _binomial_exponent(q: float, n: int, m: int, upper: bool) -> float:
+    """ln of the bound exp(-m KL(q || p0)) of Lemma 11(a) on P_n(C0 >= m q)
+    (upper) or P_n(C0 <= m q) (lower), with p0 = (1 - 1/m)^n; zero where
+    q is on the wrong side of p0 and the bound does not apply.
+
+    The two terms of the divergence nearly cancel when q is close to p0:
+    at m = n = 2^58 with q one float above 1/e, floats gave m KL = 13.4
+    for a true value of 3e-15. So it is computed with 100 digits from n,
+    m and the float q, and rounded down a little."""
+    with mp.workdps(100):
+        qq = mp.mpf(q)
+        p0 = mp.exp(n * mp.log1p(-mp.mpf(1) / m)) if m > 1 else mp.mpf(0)
+        if (qq <= p0) if upper else (qq >= p0):
+            return 0.0
+        if qq <= 0:                     # lower side, C0 = 0: (1 - p0)^m
+            return float(m * mp.log1p(-p0))
+        if qq >= 1:
+            kl = -mp.log(p0) if p0 > 0 else mp.inf
+        else:
+            kl = (qq * (mp.log(qq) - n * mp.log1p(-mp.mpf(1) / m)) if p0 > 0 else mp.inf)
+            if p0 > 0:
+                kl += (1 - qq) * (mp.log1p(-qq) - mp.log1p(-p0))
+        return -float(m * kl) * (1 - 1e-15)
 
 
 def _empty_linear(lam: float) -> Linear:
@@ -498,10 +520,7 @@ def empty_upper(q: float, n: int, m: int) -> float:
     if Fraction(q) * m > m - 1:     # with n >= 1 at most m - 1 registers are empty
         return 0.0
     lam = n / m
-    logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
-    log_out = 0.0
-    if q > 0 and math.log(q) > logp0:
-        log_out = -m * _kl(q, logp0)
+    log_out = _binomial_exponent(q, n, m, upper=True)
     if lam < 50:
         cond = _empty_linear(lam).chernoff_upper(m, m * q) - math.log(poisson_window(n, 0, "-"))
         log_out = min(log_out, cond)
@@ -515,12 +534,7 @@ def empty_lower(q: float, n: int, m: int) -> float:
     if q < 0 or Fraction(q) * m < m - n:    # at least m - n registers are empty
         return 0.0
     lam = n / m
-    logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
-    log_out = 0.0
-    if q <= 0:
-        log_out = m * math.log1p(-math.exp(logp0))
-    elif math.log(q) < logp0:
-        log_out = -m * _kl(q, logp0)
+    log_out = _binomial_exponent(q, n, m, upper=False)
     if lam < 50:
         cond = _empty_linear(lam).chernoff_lower(m, m * q) - math.log(poisson_window(n, 0, "+"))
         log_out = min(log_out, cond)
@@ -536,9 +550,12 @@ def under_bound(eps: float, n: int, m: int, a: float, x1: float,
     lam = n / m
     c = constants(lam)
     T = float(c.T)
-    fa, f1 = float(phi(a)), float(phi(x1))
-    slope = (f1 - fa) / (x1 - a)
-    const = fa - slope * a
+    pa, p1 = phi(a), phi(x1)
+    slope = float((p1 - pa) / (mp.mpf(x1) - mp.mpf(a)))
+    # phi is convex, so phi(x) - slope * x is largest at an end of [a, x1]:
+    # with this constant the line is above phi there whatever the rounding
+    # of the slope.
+    const = math.nextafter(float(max(pa - slope * mp.mpf(a), p1 - slope * mp.mpf(x1))), math.inf)
     theta = float(c.theta(tilt))
     if tilt == 0:
         w = math.inf
@@ -574,4 +591,19 @@ def under_bound_best(eps: float, n: int, m: int) -> float:
             continue
         for tilt, w in ((0.0, math.inf), (1.0, 0), (1.0, w2)):
             best = min(best, sum(under_bound(eps, n, m, a, x1, tilt, w)))
-    return best
+    return min(best, corollary4(eps, n, m))
+
+
+def corollary4(eps: float, n: int, m: int) -> float:
+    """Corollary 4: the closed form of Theorem 5 for n >= 8m, and 1.0
+    where it does not apply. It needs no numerical search, so it holds at
+    any size."""
+    if n < 8 * m or not 0 < eps < 1:
+        return 1.0
+    eta = mp.mpf(eps) / (1 - mp.mpf(eps)) - mp.mpf("2.35e-4")
+    if eta <= 0:
+        return 1.0
+    main = mp.log(2) - m * eta**2 / (2 * (mp.mpf("1.0851") + mp.mpf("3.145") * eta))
+    empty = -(mp.mpf(n) - mp.mpf("3.78") * m) / 16
+    top = max(main, empty)
+    return _exp_up(min(mp.mpf(0), top + mp.log(mp.exp(main - top) + mp.exp(empty - top))))
