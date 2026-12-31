@@ -115,9 +115,10 @@ The numerical bounds of `hllertl` (Theorem 5 and the bounds on empty
 registers) are meant for sketch sizes that occur in practice. Their
 exponent is a difference of terms of order `m`, each known to about 16
 digits, so its rounding error grows with `m`. The code adds a margin for
-this, which is below 1e-8 for `m` up to 2^20 and makes these bounds
-trivial (equal to 1) from `m` near 2^45. The margin is not a proved error
-bound. Loads `n/m` must fit in a float (below about 1e308). The theorems
+this, which is below 1e-8 for `m` up to 2^20. Near `m` = 2^45 the margin
+reaches the size of the exponent for a deviation of a few standard
+errors, and from about 2^50 the bound for such a deviation is trivial
+(equal to 1). The margin is not a proved error bound. Loads `n/m` must fit in a float (below about 1e308). The theorems
 themselves have no such limits.
 
 ## License

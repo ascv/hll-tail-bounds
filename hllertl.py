@@ -384,8 +384,11 @@ class Linear:
         it is of order 10, which without this term gave bounds below the
         true probability. The allowance is ROUNDING times the size of
         every term that enters. It is a margin, not a proved error bound.
-        It is below 1e-8 for m <= 2^20 and makes the bound trivial from
-        m near 2^45."""
+        It is below 1e-8 for m <= 2^20. Near m = 2^45 it reaches the
+        size of the exponent of a deviation of a few standard errors, and
+        from about m = 2^50 the bound for such a deviation is trivial. For
+        a fixed relative deviation the exponent grows with m as fast as
+        the allowance, and the bound stays informative."""
         if s * self.theta > 600:
             return math.inf
         hmax = max(float(np.max(np.abs(self.hj))), abs(self.h_inf))
@@ -422,13 +425,28 @@ class Linear:
 
 
 def _minimise(f: Callable[[float], float]) -> float:
-    """Minimum of a convex function on t >= 0, or 0 if that is smaller."""
+    """Minimum of a convex function on t >= 0, or 0 if that is smaller.
+
+    The result is the smallest finite value of f that was computed. Every
+    t >= 0 gives a valid Chernoff bound, so this is valid even where the
+    search does not converge. f may be infinite for large t, and the
+    search then meets inf - inf; such values are ignored."""
+    best = 0.0
+
+    def g(t: float) -> float:
+        nonlocal best
+        v = float(f(t))
+        if math.isfinite(v):
+            best = min(best, v)
+        return v
+
     hi = 1.0
-    while f(2 * hi) < f(hi) and hi < 1e12:
+    while g(2 * hi) < g(hi) and hi < 1e12:
         hi *= 2
-    res = minimize_scalar(f, bounds=(0.0, 2 * hi), method="bounded",
-                          options={"xatol": 1e-10 * hi})
-    return min(0.0, float(res.fun))
+    with np.errstate(invalid="ignore", over="ignore"):
+        minimize_scalar(g, bounds=(0.0, 2 * hi), method="bounded",
+                        options={"xatol": 1e-10 * hi})
+    return best
 
 
 def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0,
