@@ -37,8 +37,8 @@ bound that `hllertl.under_bound_best` evaluates numerically.
   with the C library is evidence, not proof, that a hash function used
   in practice behaves the same.
 * The proofs were developed and checked with AI tools, as the paper
-  describes in its section "Use of AI tools". No formal verification has
-  been done.
+  describes in its section "Use of AI tools". No proof assistant (such as
+  Lean or Isabelle) has been used to check the proofs.
 * One bound (Lemma 10 of the paper) relies on a computation in exact
   integer interval arithmetic, in `verify_ertl.py`.
 
