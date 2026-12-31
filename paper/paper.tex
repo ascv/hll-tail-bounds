@@ -64,7 +64,9 @@ conditioning. Before conditioning we subtract from the statistic its
 linear regression on the number of items, which removes the part of the
 variance that is due to the linear dependence on that number. The resulting variance
 constant depends on the load, from
-about $1/2$ at small loads to about $3\ln 2 - 1$ at large loads. In
+about $1/2$ at small loads to about $3\ln 2 - 1$ at large loads. By a
+classical conditional limit theorem it is the asymptotic variance
+constant of $\hat E$ when $m \to \infty$ at a fixed load. In
 simulations with $m = 1024$ it is within about $1\%$ of
 $m\operatorname{Var}(\hat E)/n^2$ for $n/m$ between $0.1$ and $1000$.
 \end{abstract}
@@ -118,10 +120,11 @@ Two heuristics are available. Write $\beta_\infty^2 = 3\ln 2 - 1 \approx 1.08$
 for the asymptotic variance constant above. Chebyshev's inequality
 suggests $\delta \approx \beta_\infty^2/(m\varepsilon^2)$, which decays
 only polynomially. The Gaussian heuristic suggests
-$\delta \approx 2\exp(-m\varepsilon^2/(2\beta_\infty^2))$, but we know of
-no limit theorem proved for this estimator in the model with $n$ items,
-and a limit theorem would by itself give no explicit guarantee for
-finite $m$.
+$\delta \approx 2\exp(-m\varepsilon^2/(2\beta_\infty^2))$. A limit
+theorem can be proved when $m \to \infty$ at a fixed load $n/m$, with a
+variance constant that depends on the load
+(Proposition~\ref{pro:clt} and Remark~\ref{rem:cltnotes}), but a limit
+theorem by itself gives no explicit guarantee for finite $m$.
 
 Other algorithms for the same problem come with
 proved $(\varepsilon,\delta)$ guarantees. These are obtained by taking a
@@ -206,8 +209,10 @@ $1/2$ for $n \ll m$ and about $3\ln 2 - 1$ for $n \gg m$. With $m = 1024$
 registers it is within about $1\%$ of the simulated value of
 $m\operatorname{Var}(\hat E)/n^2$ for loads from $0.1$ to $1000$
 (Figure~\ref{fig:ertlvar}); for instance the simulated relative standard error at
-$n = 5m$ is about $0.94/\sqrt m$ and not $1.04/\sqrt m$. We do not prove
-that $\beta_f^2/m$ is the asymptotic variance of $\hat E/n^\ast$.
+$n = 5m$ is about $0.94/\sqrt m$ and not $1.04/\sqrt m$. When $m \to \infty$ at a fixed
+load, $\hat E/n^\ast$ is asymptotically normal with variance
+$\beta_f^2/m$; this follows from a conditional limit theorem of
+Janson~\cite{J01} and is Proposition~\ref{pro:clt}.
 
 \paragraph{Further results.} Theorem~\ref{the:3} is a bound of the same
 kind for linear counting; it follows from known facts and is included
@@ -311,7 +316,13 @@ changing it. Adding the right multiple removes the part of the
 statistic that is explained by the fluctuation of $N$, and what remains
 has the variance constant $\beta_f^2$. The right multiple is minus the
 coefficient of the linear regression of the statistic on $N$, so we call
-this step the \emph{regression adjustment}. The price of conditioning on
+this step the \emph{regression adjustment}. Neither the device nor the
+constant is new. Sums of independent terms conditioned on a Poisson
+total are a classical tool for occupancy problems, and the variance
+that remains after the regression is the variance of the normal limit
+in the conditional limit theorems of Holst~\cite{H79} and
+Janson~\cite{J01}. What we add is its use in explicit bounds for finite
+$n$ and $m$. The price of conditioning on
 a single value of $N$ is a factor $1/\mathbb{P}(N = n) \le e\sqrt n$ in
 front of the bound, which we call the \emph{prefactor}. We do not know
 how to remove it, but we give two ways to trade it for a constant:
@@ -345,7 +356,12 @@ in~\cite{PW21,WP23}, where the constant $3\ln 2 - 1$ also appears. Limit
 laws have been proved for some relatives of
 HyperLogLog~\cite{L10,HLMV12,JLS24} but, as Janson et al.~\cite{JLS24}
 remark, normality is usually presented as a reasonable hypothesis; we know of no limit theorem
-for HyperLogLog itself. Applications that need error control have
+stated for HyperLogLog itself. At a fixed load one follows from the
+conditional limit theorems of Holst~\cite{H79} and Janson~\cite{J01},
+which treat sums of independent terms conditioned on the value of
+another sum and have the classical occupancy problem among their
+applications; we carry this out in Proposition~\ref{pro:clt}.
+Applications that need error control have
 therefore used the standard error together with inequalities of
 Chebyshev type, as in~\cite{BRV11}.
 
@@ -2585,7 +2601,8 @@ $1/\hat E_q - 1/\hat E = (D_q - D)/(\alpha_\infty m^2)$.
 
 \section{Discussion of the results for Ertl's estimator}\label{sec:remarks2}
 
-The remarks in this section discuss the variance constant and the
+This section discusses the variance constant, with a limit theorem
+that identifies it, and the
 prefactor of the overestimation bounds, the obstruction to sub-Gaussian
 bounds for underestimation, the choice of the chord, and the bias of
 the estimator.
@@ -2594,12 +2611,10 @@ the estimator.
 If $\varepsilon = x/\sqrt m$ with $x$ fixed and $m \to \infty$ at fixed
 $\lambda$, the exponent of Theorem~\ref{the:4} with $t = 1$ and $w = 0$ tends
 to $x^2/(2\beta_f^2)$. (For that range of $\varepsilon$ the bound itself is
-above $1$, because of its prefactor.) The usual formula for the variance
-of a sum of independent terms conditioned on a Poisson total predicts
-that $m\operatorname{Var}(\hat E)/(n^\ast)^2 \to \beta_f^2$, but this paper
-does not prove it, and it proves no lower bound on the tails, so it does
-not show that the coefficient in the exponent is optimal. The
-simulations are consistent with the prediction when $m$ is large: with
+above $1$, because of its prefactor.) Proposition~\ref{pro:clt} below
+shows that $\beta_f^2$ is the variance constant of the normal limit of
+$\hat E$ at a fixed load, so this coefficient is the right one. The
+simulations agree when $m$ is large: with
 $m = 1024$ and about $200\,000$ sketches per load,
 $m\operatorname{Var}(\hat E)/n^2$ is within about $1\%$ of $\beta_f^2$ for
 loads from $0.1$ to $1000$ (Figure~\ref{fig:ertlvar}); at $n = 5m$ it is
@@ -2607,6 +2622,140 @@ $0.884$ against $\beta_f^2 = 0.881$, a standard error about $10\%$ below
 the familiar $1.04/\sqrt m$. The agreement deteriorates for small numbers
 of registers and for very small cardinalities: with $m = 64$ the
 simulated value differs from $\beta_f^2$ by up to a third.
+\end{remark}
+
+\begin{proposition}[Asymptotic normality at a fixed load]\label{pro:clt}
+Let $m \to \infty$ and let $n = n(m)$ be such that
+$n/m \to \lambda_\infty \in (0, \infty)$. In the model with $n$ items
+and ranks of unbounded size, with the centre $n^\ast$ of each sketch
+evaluated at its own load $n/m$,
+\[\sqrt m\,\Bigl(\frac{\hat E}{n^\ast} - 1\Bigr) \xrightarrow{\;d\;} \mathcal N\bigl(0, \beta_f^2(\lambda_\infty)\bigr),
+\qquad
+\frac{m\operatorname{Var}(\hat E)}{(n^\ast)^2} \longrightarrow \beta_f^2(\lambda_\infty),\]
+and $\mathbb{E}[\hat E]/n^\ast = 1 + o(m^{-1/2})$.
+\end{proposition}
+
+The proposition is an application of a theorem of Janson~\cite{J01} on
+sums of independent terms conditioned on the value of another sum,
+which gives convergence of moments as well as of distributions; the
+earlier theorems of Holst~\cite{H79} give the convergence of
+distributions. It is not used in the proofs of the tail bounds.
+
+\begin{proof}
+Write $\lambda = n/m$ as before; it depends on $m$ and tends to
+$\lambda_\infty$. Let $(N_j, M_j)$, $j = 1, \dots, m$, be the registers
+of the Poisson model with mean $\lambda$ per register
+(Section~\ref{sec:poisson}), so that the model with $n$ items is the
+Poisson model conditioned on $N_1 + \dots + N_m = n$. Put
+\[Y_j = \bigl(2^{-M_j},\, \mathbf 1\{M_j = 0\}\bigr), \qquad
+\mu = \mathbb{E}\,Y_1 = \Bigl(\frac{G_1}{2\lambda},\, x_0\Bigr), \qquad
+\bar Y = \frac1m\sum_{j=1}^m Y_j = \Bigl(\frac Zm,\, \frac{C_0}m\Bigr),\]
+and $\Delta = \sqrt m\,(\bar Y - \mu)$. All probabilities and
+expectations of $\bar Y$, $\Delta$ and $\hat E$ below are in the model
+with $n$ items.
+
+\emph{Step 1: the conditional limit theorem.} We apply Corollary~2.2
+of~\cite{J01}, through its Corollary~2.1 for each coordinate of $Y_1$,
+to the pairs $(N_j, Y_j)$ with the sum of the $N_j$ conditioned to
+equal $n$. Its hypotheses hold. The mean of $N_1$ is exactly $n/m$. The
+law of $(N_1, Y_1)$ depends continuously on $\lambda$, so it converges
+to the law at the load $\lambda_\infty$. Moments of every order are
+bounded, because $N_1$ is Poisson with a bounded mean and the
+coordinates of $Y_1$ lie in $[0, 1]$. The Poisson distribution has span
+$1$. Finally, neither coordinate of $Y_1$ is almost surely an affine
+function of $N_1$: the indicator $\mathbf 1\{M_1 = 0\} = \mathbf 1\{N_1 = 0\}$
+takes the values $1, 0, 0$ at $N_1 = 0, 1, 2$, and $2^{-M_1}$ is not
+constant given $N_1 = 1$. The covariances of $(N_1, Y_1)$ converge
+because the moments are bounded. The conclusion is that $\Delta$
+converges in distribution to a centred normal vector, with convergence
+of all mixed moments; by Remark~2.3 of~\cite{J01}, the limiting
+variance of a linear combination $c \cdot \Delta$ is the residual
+variance of the linear regression of $c \cdot Y_1$ on $N_1$ at the load
+$\lambda_\infty$.
+
+\emph{Step 2: the linear term.} Let $g(a, b) = T/(a + \varphi(b))$, so
+that $\hat E/n^\ast = g(\bar Y)$ by~\eqref{eq:centre}. The definition of
+$V$ gives $\mu_1 + \varphi(x_0) = \mathbb{E}[V] = T$, so $g(\mu) = 1$, and
+$\nabla g(\mu) = -(1, \varphi'(x_0))/T$. Put
+$R = \hat E/n^\ast - 1$ and
+\[L = \nabla g(\mu)\cdot(\bar Y - \mu) = -\frac{1}{mT}\sum_{j=1}^m (V_j - T),\]
+where $V_j$ is the linearised summand of register $j$. By Step 1,
+$\sqrt m\,L$ converges in distribution, with all its moments, to a
+centred normal variable whose variance is the residual variance of the
+regression of $V$ on $N_1$ divided by $T^2$. This residual variance is
+$\operatorname{Var}(U_1) = T^2\beta_f^2$ (end of
+Section~\ref{sec:onepoisson}), so the
+limit is $\mathcal N(0, \beta_f^2(\lambda_\infty))$.
+
+\emph{Step 3: the remainder.} We show that
+$m\,\mathbb{E}\bigl[(R - L)^2\bigr] \to 0$. Both coordinates of the limit
+of $\mu$ lie strictly between $0$ and $1$, so there are $r > 0$ and
+$c > 0$ such that for all large $m$ the ball $B$ of radius $r$ about
+$\mu$ lies in $[c, 1 - c]^2$. On that square the second derivatives of
+$g$ are bounded by a constant $K$ that does not depend on $m$, because
+$\varphi$ is given by a power series of radius $1$ and $T$ stays
+bounded. Hence $|R - L| \le K\,|\bar Y - \mu|^2 = K|\Delta|^2/m$ when
+$\bar Y \in B$, and
+\[m\,\mathbb{E}\bigl[(R - L)^2;\ \bar Y \in B\bigr] \le \frac{K^2\,\mathbb{E}|\Delta|^4}{m} \longrightarrow 0,\]
+since the fourth moments of $\Delta$ converge. By Markov's inequality
+and the convergence of the eighth moments,
+$\mathbb{P}(\bar Y \notin B) \le \mathbb{E}|\Delta|^8/(r^8m^4) = O(m^{-4})$.
+
+Outside $B$ the reciprocal in $\hat E$ may be large, and we need a
+bound on its moments. Since $\varphi \ge 0$, and by the inequality
+between the arithmetic and the geometric mean applied to the weights
+$2^{-M_j}$,
+\[\frac{\hat E}{m} \le \frac{\alpha_\infty\,m}{Z} \le \alpha_\infty\,2^{(M_1 + \dots + M_m)/m} \le \alpha_\infty\,2^{(R_1 + \dots + R_n)/m},\]
+where $R_1, \dots, R_n$ are the ranks of the items; the last step holds
+because each register holds the largest of the ranks of its items and
+is therefore at most their sum. The ranks are independent with
+$\mathbb{P}(R_i = k) = 2^{-k}$, so for $m > 4$
+\[\mathbb{E}\Bigl[\Bigl(\frac{\hat E}{m}\Bigr)^4\Bigr] \le \alpha_\infty^4\Bigl(\frac{2^{4/m}}{2 - 2^{4/m}}\Bigr)^{n},\]
+which is bounded as $m \to \infty$, because the logarithm of the
+quantity in brackets is $O(1/m)$ and $n = O(m)$. As
+$n^\ast/m = \alpha_\infty/T$ is bounded away from $0$, the fourth moment
+of $R$ is bounded, and that of $\sqrt m\,L$ is bounded by Step~2. By
+the Cauchy--Schwarz inequality,
+\[m\,\mathbb{E}\bigl[(R - L)^2;\ \bar Y \notin B\bigr]
+\le 2\Bigl(m\sqrt{\mathbb{E}R^4} + \sqrt{\mathbb{E}(\sqrt m\,L)^4}\Bigr)\sqrt{\mathbb{P}(\bar Y \notin B)} = O(m^{-1}).\]
+
+\emph{Conclusion.} So $\sqrt m\,R - \sqrt m\,L \to 0$ in mean square.
+Hence $\sqrt m\,R$ has the limit distribution of $\sqrt m\,L$, its
+second moment converges to $\beta_f^2(\lambda_\infty)$, and its mean
+tends to $0$ because that of $\sqrt m\,L$ does. The variance of
+$\hat E/n^\ast$ is the variance of $R$, and the three claims follow.
+\end{proof}
+
+\begin{remark}[What the limit theorem does and does not give]\label{rem:cltnotes}
+(a) \emph{The coefficient of the exponent.} Suppose that for some
+constants $C$ and $b$, all large $m$ and all $\varepsilon$ in an
+interval $(0, \varepsilon_0)$, a bound
+$\mathbb{P}(\hat E \ge (1+\varepsilon)n^\ast) \le C\exp(-m\varepsilon^2/(2b))$
+holds along a sequence of loads tending to $\lambda_\infty$. Taking
+$\varepsilon = x/\sqrt m$ and letting $m \to \infty$, the proposition
+gives $\mathbb{P}(\mathcal N(0, \beta_f^2) \ge x) \le C\exp(-x^2/(2b))$ for
+every $x > 0$, which forces $b \ge \beta_f^2(\lambda_\infty)$. The
+coefficient of $\varepsilon^2$ in the exponent of Theorem~\ref{the:4}
+with $t = 1$ can therefore not be improved. Whether its prefactor can
+be replaced by a constant is a separate question
+(Remark~\ref{rem:prefactor}).
+
+(b) \emph{The centre.} The limit is centred at $n^\ast$. Since
+$n^\ast/n - 1 = -\omega_1/(1 + \omega_1)$ depends on the load and is
+not $0$ in general, centring at $n$ instead would add a term of order
+$10^{-5}\sqrt m$ to the normalised error.
+
+(c) \emph{The raw estimator.} The same proof with the single coordinate
+$2^{-M_j}$ shows that the raw estimator is asymptotically normal at a
+fixed load, about the centre $\alpha m/\mathbb{E}[2^{-M_1}]$ of the
+Poisson model, and that $m$ times its relative variance tends to the
+residual variance of the regression of $2^{-M_1}$ on $N_1$ divided by
+$(\mathbb{E}\,2^{-M_1})^2$.
+
+(d) \emph{Limits.} The proposition holds along a fixed load and says
+nothing about the rate of convergence, so it gives no bound for a given
+$m$, and it does not cover loads that tend to $0$ or to infinity with
+$m$.
 \end{remark}
 
 \begin{remark}[The prefactor]\label{rem:prefactor}
@@ -2832,11 +2981,10 @@ by a constant while keeping the variance constant $\beta_f^2$?
 \item Is there a closed-form bound for underestimation at every
 cardinality, with an explicit dependence of the linear term on the
 load?
-\item At fixed load, does $m\operatorname{Var}(\hat E)/(n^\ast)^2$
-converge to $\beta_f^2$ as $m \to \infty$, and is the estimator
-asymptotically normal? Together with question 1, this would show that
-the quadratic term of the exponent cannot be improved for bounds with a
-bounded prefactor.
+\item Proposition~\ref{pro:clt} shows that $\hat E$ is asymptotically
+normal with variance constant $\beta_f^2$ when $m \to \infty$ at a fixed
+load. Does this extend to loads that tend to $0$ or to infinity with
+$m$, and is there an explicit rate of convergence?
 \item How much do the bounds for the raw estimator improve at moderate
 loads if the same regression adjustment is applied to the sum $Z$?
 \end{enumerate}
@@ -2861,7 +3009,8 @@ follows.
 were produced with Claude Fable~5.2, a large language model made by
 Anthropic, used through the Claude Code tool under the direction of the
 author.
-\item The proofs and the code were reviewed independently with OpenAI
+\item The proofs and the code were reviewed independently, and in
+places corrected or extended, with OpenAI
 Codex using both \texttt{gpt-6.1-sol} and \texttt{gpt-6.3-astra} at high
 reasoning effort.
 \item Selected parts of the proofs (Lemmas~\ref{lem:7}, \ref{lem:8b}
@@ -2950,6 +3099,8 @@ cardinalities of massive data sets. \emph{Discrete Appl.\ Math.} 157
 (2009), 406--427.
 \bibitem[G26]{G26} L.~Gerin. HyperLogLog for probabilists.
 \href{https://arxiv.org/abs/2607.22063}{arXiv:2607.22063} (2026).
+\bibitem[H79]{H79} L.~Holst. Two conditional limit theorems with
+applications. \emph{Ann.\ Statist.} 7 (1979), 551--557.
 \bibitem[HLMV12]{HLMV12} A.~Helmi, J.~Lumbroso, C.~Mart\'{\i}nez,
 A.~Viola. Data streams as random permutations: the distinct element
 problem. \emph{AofA 2012}, DMTCS Proceedings AQ, 323--338.
@@ -2959,6 +3110,8 @@ estimation algorithm. \emph{EDBT 2013}, 683--692.
 \bibitem[HTC23]{HTC23} J.~Hehir, D.~Ting, G.~Cormode. Sketch-flip-merge:
 mergeable sketches for private distinct counting. \emph{ICML 2023}, PMLR 202, 12846--12865.
 \href{https://arxiv.org/abs/2302.02056}{arXiv:2302.02056}.
+\bibitem[J01]{J01} S.~Janson. Moment convergence in conditional limit
+theorems. \emph{J.\ Appl.\ Probab.} 38 (2001), 421--437.
 \bibitem[JLS24]{JLS24} S.~Janson, J.~Lumbroso, R.~Sedgewick.
 Bit-array-based alternatives to HyperLogLog. \emph{AofA 2024}, LIPIcs 302,
 5:1--5:19.
