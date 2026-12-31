@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any, Callable
 
 import mpmath as mp
@@ -30,6 +31,7 @@ Real = Any
 ALPHA_INF = 1 / (2 * math.log(2))
 TINY = 5e-324        # smallest positive float
 MIN_NORMAL = 2.2250738585072014e-308
+ROUNDING = 2.0 ** -48     # allowance for rounding, relative to each term: about 16 ulps
 ATOMS_MAX_LOAD = 1e5     # above it `linear` does not list the atoms of (N, M)
 
 
@@ -103,14 +105,22 @@ def estimator(z, c0, m):
 
 # ------------------------------------------------- one register, exact series
 
-def _moment(lam: Real, r: int, terms: int = 300) -> Real:
+def _terms(lam: Real) -> int:
+    """Number of register values to sum over: the law of M is centred
+    near log2(lam), so the range grows with the load."""
+    return 300 + (int(mp.ceil(mp.log(lam, 2))) if lam > 1 else 0)
+
+
+def _moment(lam: Real, r: int, terms: int | None = None) -> Real:
     """E[2^(-r M)] = (1 - 2^-r) sum_{k>=0} 2^(-rk) exp(-lam 2^-k)."""
+    terms = _terms(lam) if terms is None else terms
     return (1 - mp.mpf(2) ** -r) * mp.fsum(
         mp.mpf(2) ** (-r * k) * mp.exp(-lam * mp.mpf(2) ** -k) for k in range(terms))
 
 
-def _g2(lam: Real, terms: int = 300) -> Real:
+def _g2(lam: Real, terms: int | None = None) -> Real:
     """G_2 = sum_{k>=0} u_k^2 exp(-u_k), u_k = lam 2^-k."""
+    terms = _terms(lam) if terms is None else terms
     return mp.fsum((lam * mp.mpf(2) ** -k) ** 2 * mp.exp(-lam * mp.mpf(2) ** -k)
                    for k in range(terms))
 
@@ -189,7 +199,8 @@ def _log_poisson_pmf(k: np.ndarray, lam: float) -> np.ndarray:
     d = lam - k
     stirling = (0.5 * np.log(2 * math.pi * k) + 1 / (12 * k)
                 - 1 / (360 * k**3) + 1 / (1260 * k**5))
-    return np.where(k < 50, direct, k * np.log1p(d / k) - d - stirling)
+    with np.errstate(divide="ignore", invalid="ignore"):    # in the branch not taken
+        return np.where(k < 50, direct, k * np.log1p(d / k) - d - stirling)
 
 
 def poisson_window(n: int, w: float, side: str) -> float:
@@ -199,7 +210,9 @@ def poisson_window(n: int, w: float, side: str) -> float:
     n/(k+1). A half-line (w = inf) is cut where the terms fall below
     e^-45 times the one at n, so the result errs on the small side. For
     n > 10^14 a half-line would take more than 10^8 terms, and the lower
-    bound 1/2 of Lemma 7 is returned instead (the mass is below 1/2 + 2e-8)."""
+    bound 1/2 of Lemma 7 is returned instead (the mass is about
+    1/2 + 0.27 / sqrt(n) downwards and 1/2 + 0.13 / sqrt(n) upwards, so
+    below 1/2 + 3e-8)."""
     if n == 0:
         return 1.0
     if w == math.inf and n > 10**14:
@@ -363,15 +376,33 @@ class Linear:
         total = logsumexp(np.concatenate([[s * self.hj[0] - load, tail], terms]))
         return float(total + lam * _expm1_minus(lz))
 
+    def _allowance(self, m: int, x: float, s: float) -> float:
+        """Allowance for rounding in the Chernoff exponent -s x + m log_mgf(s).
+
+        The exponent is a difference of terms of order m, each known to
+        about one part in 10^16, so its error grows with m: at m = 2^56
+        it is of order 10, which without this term gave bounds below the
+        true probability. The allowance is ROUNDING times the size of
+        every term that enters. It is a margin, not a proved error bound.
+        It is below 1e-8 for m <= 2^20 and makes the bound trivial from
+        m near 2^45."""
+        if s * self.theta > 600:
+            return math.inf
+        hmax = max(float(np.max(np.abs(self.hj))), abs(self.h_inf))
+        common = abs(self.lam * _expm1_minus(s * self.theta))
+        return ROUNDING * (m * (1 + abs(s) * hmax + common) + abs(s * x))
+
     def chernoff_upper(self, m: int, x: float) -> float:
-        """ln of the Chernoff bound on P(sum_j U_j >= x)."""
+        """ln of the Chernoff bound on P(sum_j U_j >= x), plus the allowance."""
         scale = 1.0 / max(math.sqrt(self.var), 1e-300)
-        return _minimise(lambda t: -t * scale * x + m * self.log_mgf(t * scale))
+        return _minimise(lambda t: -t * scale * x + m * self.log_mgf(t * scale)
+                         + self._allowance(m, x, t * scale))
 
     def chernoff_lower(self, m: int, x: float) -> float:
-        """ln of the Chernoff bound on P(sum_j U_j <= x)."""
+        """ln of the Chernoff bound on P(sum_j U_j <= x), plus the allowance."""
         scale = 1.0 / max(math.sqrt(self.var), 1e-300)
-        return _minimise(lambda t: t * scale * x + m * self.log_mgf(-t * scale))
+        return _minimise(lambda t: t * scale * x + m * self.log_mgf(-t * scale)
+                         + self._allowance(m, x, t * scale))
 
     def moment_scale(self, qmax: int = 80) -> float:
         """Smallest c with E[(U - EU)_+^q] <= q! Var c^(q-2) / 2 for 3 <= q <= qmax,
@@ -391,7 +422,7 @@ class Linear:
 
 
 def _minimise(f: Callable[[float], float]) -> float:
-    """Minimum of a convex function on t >= 0 (f(0) = 0)."""
+    """Minimum of a convex function on t >= 0, or 0 if that is smaller."""
     hi = 1.0
     while f(2 * hi) < f(hi) and hi < 1e12:
         hi *= 2
@@ -405,6 +436,7 @@ def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0
     """h must be monotone. Its limit h_inf is taken to be h(4000) unless
     given, which is right for the functions used here: a constant plus
     multiples of 2^-k and of the indicator of k = 0."""
+    lam = float(lam)
     jmax = 70 + max(0, int(math.log2(max(lam, 1.0))))
     hj = h(np.arange(0, jmax + 1)).astype(float)
     if h_inf is None:
@@ -422,13 +454,15 @@ def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0
 # ------------------------------------------------- empty registers (Lemma 11)
 
 def _kl(q: float, logp: float) -> float:
-    """KL(q || p) for Bernoulli laws, given ln p (p may underflow)."""
-    out = 0.0
+    """KL(q || p) for Bernoulli laws, given ln p (p may underflow), less
+    an allowance for rounding: the two terms have opposite signs and
+    nearly cancel when q is close to p. Never negative."""
+    a = b = 0.0
     if q > 0:
-        out += q * (math.log(q) - logp)
+        a = q * (math.log(q) - logp)
     if q < 1:
-        out += (1 - q) * (math.log1p(-q) - math.log1p(-math.exp(logp)))
-    return out
+        b = (1 - q) * (math.log1p(-q) - math.log1p(-math.exp(logp)))
+    return max(0.0, a + b - ROUNDING * (abs(a) + abs(b)))
 
 
 def _empty_linear(lam: float) -> Linear:
@@ -443,7 +477,7 @@ def empty_upper(q: float, n: int, m: int) -> float:
     too small for a float comes back as the smallest positive float."""
     if n == 0:
         return 1.0 if q <= 1 else 0.0
-    if m * q > m - 1:       # with n >= 1 at most m - 1 registers are empty
+    if Fraction(q) * m > m - 1:     # with n >= 1 at most m - 1 registers are empty
         return 0.0
     lam = n / m
     logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
@@ -460,7 +494,7 @@ def empty_lower(q: float, n: int, m: int) -> float:
     """Lemma 11: bound on P_n(C0 <= m q). Zeros are as in empty_upper."""
     if n == 0:
         return 1.0 if q >= 1 else 0.0
-    if q < 0 or m * q < m - n:      # at least m - n registers are empty
+    if q < 0 or Fraction(q) * m < m - n:    # at least m - n registers are empty
         return 0.0
     lam = n / m
     logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
