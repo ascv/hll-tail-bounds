@@ -140,15 +140,57 @@ def constants(lam) -> Constants:
 
 # -------------------------------------------------------------- Theorem 4
 
+def _log_poisson_at_mean(n: int) -> float:
+    """log P(Poisson(n) = n) for n >= 1, never above the true value.
+
+    The direct formula -n + n log n - log n! subtracts numbers of order
+    n log n and loses all digits for very large n. For n >= 50 this uses
+    Stirling's series cut after a positive term, which bounds log n! from
+    above to within 1/(1680 n^7)."""
+    if n < 50:
+        return -n + n * math.log(n) - math.lgamma(n + 1)
+    return -(0.5 * math.log(2 * math.pi * n) + 1 / (12 * n)
+             - 1 / (360 * n**3) + 1 / (1260 * n**5))
+
+
+def _log_poisson_pmf(k: np.ndarray, lam: float) -> np.ndarray:
+    """log P(Poisson(lam) = k) for integers k >= 1 near lam.
+
+    For k >= 50 it is written as k log(1 + d/k) - d - (log k! - k log k + k)
+    with d = lam - k, and the last bracket comes from Stirling's series,
+    so that no numbers of order lam log lam are subtracted."""
+    k = np.asarray(k, dtype=float)
+    direct = -lam + k * math.log(lam) - gammaln(k + 1)
+    d = lam - k
+    stirling = (0.5 * np.log(2 * math.pi * k) + 1 / (12 * k)
+                - 1 / (360 * k**3) + 1 / (1260 * k**5))
+    return np.where(k < 50, direct, k * np.log1p(d / k) - d - stirling)
+
+
 def poisson_window(n: int, w: float, side: str) -> float:
-    """P(n <= Poisson(n) <= n + w) for side '+', P(n - w <= Poisson(n) <= n) for '-'."""
-    if w == math.inf:
-        ks = np.arange(n, n + int(12 * math.sqrt(n)) + 60) if side == "+" else np.arange(0, n + 1)
-    elif side == "+":
-        ks = np.arange(n, n + int(w) + 1)
-    else:
-        ks = np.arange(max(0, n - int(w)), n + 1)
-    return float(np.exp(logsumexp(-n + ks * math.log(n) - gammaln(ks + 1))))
+    """P(n <= Poisson(n) <= n + w) for side '+', P(n - w <= Poisson(n) <= n) for '-'.
+
+    The terms are built from the one at n by the ratios p(k+1)/p(k) =
+    n/(k+1). A half-line (w = inf) is cut where the terms fall below
+    e^-45 times the one at n, so the result errs on the small side."""
+    if n == 0:
+        return 1.0
+    steps = int(w) if w != math.inf else None
+    if side == "-":
+        steps = n if steps is None else min(steps, n)
+    total, base, start, chunk = 1.0, 0.0, 1, 1 << 20
+    while steps is None or start <= steps:
+        stop = start + chunk if steps is None else min(start + chunk, steps + 1)
+        i = np.arange(start, stop, dtype=float)
+        # log p(n+i) - log p(n+i-1) = -log(1 + i/n); downwards the step
+        # from n-i+1 to n-i is log(1 - (i-1)/n).
+        inc = -np.log1p(i / n) if side == "+" else np.log1p(-(i - 1) / n)
+        off = base + np.cumsum(inc)
+        total += float(np.exp(off).sum())
+        base, start = float(off[-1]), stop
+        if base < -45:
+            break
+    return math.exp(_log_poisson_at_mean(n)) * total
 
 
 def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
@@ -162,7 +204,7 @@ def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
     if e <= 0:
         return 1.0
     rate = m * e**2 / (2 * (c.beta2(tilt) + c.kappa(tilt) * e / 3))
-    return min(1.0, float(mp.exp(-rate)) / poisson_window(n, w, "+"))
+    return min(1.0, max(float(mp.exp(-rate)), 5e-324) / poisson_window(n, w, "+"))
 
 
 def over_bound_best(eps: float, n: int, m: int) -> float:
@@ -192,7 +234,7 @@ def joint_atoms(lam: float, need_n: bool = True):
     hi = int(lam + 12 * math.sqrt(lam) + 60)
     k = np.arange(lo, hi + 1)
     kk, jj = np.meshgrid(k, j[1:], indexing="ij")
-    logpk = -lam + kk * math.log(lam) - gammaln(kk + 1)
+    logpk = _log_poisson_pmf(kk, lam)
     with np.errstate(divide="ignore", invalid="ignore"):
         a = kk * np.log1p(-np.exp2(-jj.astype(float)))
         b = np.where(jj == 1, -np.inf, kk * np.log1p(-np.exp2(1.0 - jj)))

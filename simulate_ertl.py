@@ -70,7 +70,7 @@ def corollary5(eps: float, n: int, m: int) -> float:
     b = 2.5e-4
     if n < 8 * m or eps <= b:
         return 1.0
-    return min(1.0, 5 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.45 * eps) ** 2)))
+    return max(5e-324, min(1.0, 5 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.45 * eps) ** 2))))
 
 
 def corollary3a(eps: float, n: int, m: int) -> float:

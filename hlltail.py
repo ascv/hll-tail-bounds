@@ -18,6 +18,7 @@ from typing import Any
 import mpmath as mp
 
 mp.mp.dps = 50
+TINY = 5e-324    # smallest positive float
 
 Real = Any  # an mpmath number
 
@@ -37,19 +38,33 @@ def standard_alpha(m: int) -> float:
 
 def cdf(k: int, n: int, m: int) -> Real:
     """P(M <= k) = (1 - 2^-k / m)^n, exact, for k >= 0."""
-    return (1 - mp.mpf(2) ** -k / m) ** n
+    return mp.exp(n * mp.log1p(-mp.mpf(2) ** -k / m))
 
 
-def raw_moment(j: int, n: int, m: int, terms: int = 400) -> Real:
+def _scales(n: int, m: int) -> int:
+    """Number of register values to sum over: the law of M is centred
+    near log2(n/m), so the range grows with the load."""
+    return 400 + max(0, int(mp.ceil(mp.log(mp.mpf(n) / m, 2)))) if n > m else 400
+
+
+def _positive(x) -> float:
+    """float(x), but never 0.0 for a positive bound that underflows: the
+    events bounded here have positive probability, so zero would not be
+    an upper bound."""
+    return max(float(x), TINY)
+
+
+def raw_moment(j: int, n: int, m: int, terms: int | None = None) -> Real:
     """E[X^j] = (1 - 2^-j) * sum_{k>=0} 2^-jk * P(M <= k)   (Lemma 2)."""
     total = mp.mpf(0)
-    for k in range(terms):
+    for k in range(terms or _scales(n, m)):
         total += mp.mpf(2) ** (-j * k) * cdf(k, n, m)
     return (1 - mp.mpf(2) ** -j) * total
 
 
-def pmf(n: int, m: int, kmax: int = 400) -> list[Real]:
+def pmf(n: int, m: int, kmax: int | None = None) -> list[Real]:
     """P(M = k) for k = 0..kmax."""
+    kmax = kmax or _scales(n, m)
     c = [cdf(k, n, m) for k in range(kmax + 1)]
     return [c[0]] + [c[k] - c[k - 1] for k in range(1, kmax + 1)]
 
@@ -92,13 +107,13 @@ def register(n: int, m: int) -> Register:
 def upper_tail_bound(eps: float, m: int, beta2, _kappa=None) -> float:
     """Bound on P(E >= (1 + eps) * n-tilde), eps > 0."""
     e = mp.mpf(eps)
-    return float(mp.exp(-m * e**2 / (2 * (1 + e) * ((1 + e) * beta2 + e / 3))))
+    return _positive(mp.exp(-m * e**2 / (2 * (1 + e) * ((1 + e) * beta2 + e / 3))))
 
 
 def lower_tail_bound(eps: float, m: int, beta2, kappa) -> float:
     """Bound on P(E <= (1 - eps) * n-tilde), 0 < eps < 1."""
     e = mp.mpf(eps)
-    return float(mp.exp(-m * e**2 / (2 * (1 - e) * ((1 - e) * beta2 + kappa * e))))
+    return _positive(mp.exp(-m * e**2 / (2 * (1 - e) * ((1 - e) * beta2 + kappa * e))))
 
 
 # --------------------------------------------------------------- Corollary 2
@@ -109,7 +124,7 @@ def simple_bound(eps: float, m: int) -> float:
     b = 1.08 / m + 3e-4
     if eps <= b:
         return 1.0
-    return min(1.0, 2 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.2 * eps) ** 2)))
+    return _positive(min(1.0, 2 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.2 * eps) ** 2))))
 
 
 def registers_needed(eps: float, delta: float) -> int:

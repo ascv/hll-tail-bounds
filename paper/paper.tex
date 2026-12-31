@@ -21,7 +21,7 @@
 
 \title{Explicit tail bounds for HyperLogLog}
 \author{Joshua Andersen}
-\date{29 December 2026}
+\date{30 December 2026}
 
 \begin{document}
 \maketitle
@@ -177,7 +177,11 @@ $|n^\ast/n - 1| \le 10^{-5}$ at every load. We prove:
 \begin{itemize}
 \item a bound for overestimation that is sub-Gaussian in $m$ and valid
 for \emph{every} $n \ge 1$ and $m \ge 1$ (Theorem~\ref{the:4},
-Corollary~\ref{cor:3}). Its variance constant, which we denote by
+Corollary~\ref{cor:3}). By ``sub-Gaussian in $m$'' we mean that the
+exponent is $m$ times a function of the relative deviation
+$\varepsilon$ that is quadratic for small $\varepsilon$; we do not
+mean a Gaussian tail in $\varepsilon$ itself, which large deviations
+of these estimators do not have. Its variance constant, which we denote by
 $\beta_f^2$, is at most $1.08$;
 \item a bound for underestimation that also holds for all $n$ and $m$
 (Theorem~\ref{the:5}). It contains parameters to be chosen and is
@@ -1665,8 +1669,15 @@ $\kappa_E/3$. The letter $\eta$ in part (b), here and in later
 statements, denotes a deviation that has been reduced by an explicit
 small amount.
 
-Part (a)
-is sub-Gaussian in $m$ at every cardinality, with a prefactor that is at
+Part (a) holds at every cardinality and is sub-Gaussian in $m$ in the
+sense of the introduction: the exponent is $m$ times a function of
+$\varepsilon$ that is quadratic for small $\varepsilon$, so for fixed
+$\varepsilon$ and $n$ the bound decreases exponentially in the number
+of registers. It is not a Gaussian tail in $\varepsilon$. The exponent
+stays below $m/3.494$ however large $\varepsilon$ is, and no bound
+could do much better: for $n = m = 1$ the estimator is
+$\alpha_\infty 2^{M_1}$, and the probability that it exceeds a
+threshold $x$ decreases only like $1/x$. The prefactor is at
 most $e\sqrt m$ when $n \le m$. The prefactor $e\sqrt n$ is an upper bound
 for $1/\mathbb{P}(N = n)$, the price of conditioning on a single value of
 the Poisson number of items; we expect that it is not needed

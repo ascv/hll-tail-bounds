@@ -106,6 +106,10 @@ upper_tail_bound(0.1, 1024, r.beta2)             # P(E >= 1.1 * r.centre())
 lower_tail_bound(0.1, 1024, r.beta2, r.kappa)    # P(E <= 0.9 * r.centre())
 ```
 
+The functions evaluate the bounds in floating point and do not round
+outwards, so treat the last digits as approximate. A bound too small to
+represent is returned as the smallest positive float, never as zero.
+
 ## License
 
 The code is under the MIT license (see `LICENSE`). The paper is under
