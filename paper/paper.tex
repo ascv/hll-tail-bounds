@@ -6,6 +6,8 @@
 \usepackage[a4paper,margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
 \usepackage{graphicx,booktabs,xcolor}
+\usepackage{array}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{microtype}
 \usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
@@ -414,7 +416,8 @@ $f(x) \le f(y)$.
 
 \begin{table}[htbp]
 \centering
-\begin{tabular}{lp{0.60\textwidth}}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lP{0.60\textwidth}}
 \toprule
 Symbol & Meaning \\
 \midrule
@@ -466,6 +469,8 @@ of the hash value of the item and $R_i$ is the position of the first
 $1$ among the remaining bits. Register $j$ holds the largest rank among
 its items,
 \[M_j = \max\{R_i : J_i = j\}, \qquad\text{and } M_j = 0 \text{ if no item has } J_i = j.\]
+\begingroup
+\postdisplaypenalty=10000
 Only distinct items matter, since a repeated item has the same hash
 value. The \emph{weight} of register $j$ is $X_j = 2^{-M_j} \in (0, 1]$,
 and $Z = \sum_{j=1}^m X_j$. The raw estimator is
@@ -476,6 +481,7 @@ $\alpha_m = 0.7213/(1 + 1.079/m)$ for $m \ge 128$; we call these the
 \emph{standard} constants~\cite{FFGM07}. Theorems~\ref{the:1}
 and~\ref{the:2} hold for any $\alpha$.
 
+\endgroup
 \subsection{Moments and constants of one register}
 
 A register that receives about $\lambda = n/m$ items typically holds a
@@ -1913,7 +1919,8 @@ cannot remove the variance that independence adds.
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{p{0.36\textwidth}lp{0.18\textwidth}p{0.22\textwidth}}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{P{0.34\textwidth}lP{0.20\textwidth}P{0.22\textwidth}}
 \toprule
 Method & Prefactor & Moments & Variance linear in $N$ \\
 \midrule
@@ -2757,7 +2764,7 @@ every observed frequency is below the corresponding bound.
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{p{0.30\textwidth}p{0.36\textwidth}p{0.24\textwidth}}
+\begin{tabular}{P{0.30\textwidth}P{0.36\textwidth}P{0.24\textwidth}}
 \toprule
 Purpose & Parameters & Sketches \\
 \midrule
@@ -2845,7 +2852,6 @@ Finally, the arguments are elementary enough that a formal verification
 seems feasible; negative association has already been
 formalised~\cite{K25}.
 
-\clearpage
 \section*{Use of AI tools}
 
 This work was carried out with substantial use of AI systems, as
@@ -2873,14 +2879,20 @@ and the theorems are compared with simulation
 \section*{Code and data}
 
 The scripts that produce every number, check and figure in this paper
-are available at \url{https://github.com/ascv/hll-tail-bounds}. The scripts number the results as in this paper. The
+are available at
+\begin{center}
+\url{https://github.com/ascv/hll-tail-bounds}.
+\end{center}
+The scripts number the results as in this paper. The
 interval enclosures used in the proof of Lemma~\ref{lem:9} are
 implemented in the script \texttt{verify\_ertl.py}, which also contains
 the numerical checks for Ertl's estimator; those for the raw estimator
 are in \texttt{verify\_lemmas.py}. The simulations are run by
 \texttt{simulate.py} and \texttt{simulate\_ertl.py}.
 
+\clearpage
 \begin{thebibliography}{HLMV12}
+\raggedright
 \bibitem[A21]{A21} G.~Aletti. Analytical confidence intervals for the
 number of different objects in data streams. \emph{Big Data Research} 25
 (2021), 100248. \href{https://arxiv.org/abs/1909.11564}{arXiv:1909.11564}.
