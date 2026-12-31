@@ -12,6 +12,12 @@
   ok   m = 2, step (i): P_n(A) pi <= P(B) in the Poisson model  max excess -3.3e-16
   ok   m = 2, step (ii): P(B) <= exp(-rate), a non-trivial bound  max excess -3.4e-01, 43 cases with P(B) > 0
   ok   bounds on the number of empty registers >= exact probability  max excess 0.0e+00 in 1480 cases
+3b. Numerical evaluation at extreme sizes
+  ok   m = n = 2^58, threshold one float above 1/e: Lemma 11 bound within 1e-12 of 1  0.9999999999999972
+  ok   m = 1024, n = 2^54, eps = 0.1: the search gives a bound in [0.0087, 0.0089]  0.008781 (Corollary 4 alone: 0.02480)
+  ok   m = 2^56, n = 64 m, eps = 1e-11: the bound is trivial
+  ok   n = 2^51: mass of the window [n, n + 10] is 9.2478e-8  9.2477879212e-08
+  ok   m = 1024, n = 2^1022 and 2^1026: no overflow, same bound as at n = 2^54
 4. Proof of Theorem 4: Bennett's bound for the tilted summand
   ok   ln E exp(-s(U - T)) <= (v / b^2)(e^{sb} - 1 - sb)  max excess -4.5e-13
 5. Lemma 10: uniform constants

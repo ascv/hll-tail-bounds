@@ -264,6 +264,27 @@ def check_empty() -> None:
           worst <= 1e-12 and zeros == 0, f"max excess {worst:.1e} in {count} cases")
 
 
+def check_regressions() -> None:
+    """Inputs on which earlier versions of hllertl.py returned a wrong or
+    a useless value because of rounding. The expected values come from
+    independent high-precision evaluations."""
+    print("3b. Numerical evaluation at extreme sizes")
+    m = 2**58
+    v = he.empty_upper(math.nextafter(math.exp(-1), 1.0), m, m)
+    check("m = n = 2^58, threshold one float above 1/e: Lemma 11 bound within 1e-12 of 1",
+          1 - 1e-12 <= v <= 1, f"{v:.16f}")
+    v = he.under_bound_best(0.1, 2**54, 1024)
+    check("m = 1024, n = 2^54, eps = 0.1: the search gives a bound in [0.0087, 0.0089]",
+          0.0087 <= v <= 0.0089, f"{v:.6f} (Corollary 4 alone: {he.corollary4(0.1, 2**54, 1024):.5f})")
+    v = he.under_bound_best(1e-11, 64 * 2**56, 2**56)
+    check("m = 2^56, n = 64 m, eps = 1e-11: the bound is trivial", v == 1.0)
+    v = he.poisson_window(2**51, 10, "+")
+    check("n = 2^51: mass of the window [n, n + 10] is 9.2478e-8", abs(v / 9.2477879212e-8 - 1) < 1e-9, f"{v:.10e}")
+    v = [he.under_bound_best(0.1, 2**e, 1024) for e in (1022, 1026)]
+    check("m = 1024, n = 2^1022 and 2^1026: no overflow, same bound as at n = 2^54",
+          all(0.0087 <= x <= 0.0089 for x in v))
+
+
 def check_bennett() -> None:
     print("4. Proof of Theorem 4: Bennett's bound for the tilted summand")
     worst = -math.inf
@@ -568,6 +589,7 @@ if __name__ == "__main__":
     check_transfer()
     check_exact()
     check_empty()
+    check_regressions()
     check_bennett()
     check_uniform(args.quick)
     check_cor4()

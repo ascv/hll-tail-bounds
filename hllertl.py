@@ -30,17 +30,24 @@ Real = Any
 
 ALPHA_INF = 1 / (2 * math.log(2))
 TINY = 5e-324        # smallest positive float
-MIN_NORMAL = 2.2250738585072014e-308
 ROUNDING = 2.0 ** -48     # allowance for rounding, relative to each term: about 16 ulps
 ATOMS_MAX_LOAD = 1e5     # above it `linear` does not list the atoms of (N, M)
 
 
 def _exp_up(logv) -> float:
-    """exp(logv) as a float for a bound that is positive: below the normal
-    range, where a float has few digits or none, it is rounded up, so a
-    positive bound never becomes zero."""
+    """exp(logv) as a float for a bound that is positive and at most 1,
+    moved up to the next float: the conversion rounds to nearest, which
+    can fall below the value, and a positive bound must not become zero.
+    This covers the last step only; the exponent itself is not rounded
+    outwards."""
     v = float(mp.exp(logv))
-    return math.nextafter(v, 1.0) if v < MIN_NORMAL else v
+    return math.nextafter(v, math.inf) if v < 1 else v
+
+
+def window_width(n: int) -> int:
+    """ceil(2 sqrt n) - 1, the window width of Lemma 7, in integers:
+    it equals floor(sqrt(4n - 1)), and n may be too large for a float."""
+    return math.isqrt(4 * n - 1) if n >= 1 else 0
 
 
 def _expm1_minus(x: float) -> float:
@@ -184,7 +191,8 @@ def _log_poisson_at_mean(n: int) -> float:
     either sign."""
     if n < 50:
         return -n + n * math.log(n) - math.lgamma(n + 1)
-    return -(0.5 * math.log(2 * math.pi * n) + 1 / (12 * n)
+    # log(2 pi n) in two parts: n may be an integer above the float range
+    return -(0.5 * (math.log(2 * math.pi) + math.log(n)) + 1 / (12 * n)
              - 1 / (360 * n**3) + 1 / (1260 * n**5))
 
 
@@ -203,8 +211,11 @@ def _log_poisson_pmf(k: np.ndarray, lam: float) -> np.ndarray:
         return np.where(k < 50, direct, k * np.log1p(d / k) - d - stirling)
 
 
-def poisson_window(n: int, w: float, side: str) -> float:
-    """P(n <= Poisson(n) <= n + w) for side '+', P(n - w <= Poisson(n) <= n) for '-'.
+def log_poisson_window(n: int, w: float, side: str) -> float:
+    """ln of P(n <= Poisson(n) <= n + w) for side '+', or of
+    P(n - w <= Poisson(n) <= n) for '-'. The logarithm is what the bounds
+    use, and for very large n the mass of a short window is below the
+    float range.
 
     The terms are built from the one at n by the ratios p(k+1)/p(k) =
     n/(k+1). A half-line (w = inf) is cut where the terms fall below
@@ -214,27 +225,33 @@ def poisson_window(n: int, w: float, side: str) -> float:
     1/2 + 0.27 / sqrt(n) downwards and 1/2 + 0.13 / sqrt(n) upwards, so
     below 1/2 + 3e-8)."""
     if n == 0:
-        return 1.0
+        return 0.0
     if w == math.inf and n > 10**14:
-        return 0.5
-    if n > 10**14 and w >= math.ceil(2 * math.sqrt(n)) - 1 > 10**7:
-        return 0.3      # Lemma 7 again: a window of this width has mass >= 3/10
+        return math.log(0.5)
+    if n > 10**14 and w >= window_width(n) > 10**7:
+        return math.log(0.3)      # Lemma 7 again: a window of this width has mass >= 3/10
     steps = int(w) if w != math.inf else None
     if side == "-":
         steps = n if steps is None else min(steps, n)
+    nf = float(n) if n < 2**1023 else math.inf      # i / n is then zero to working precision
     total, base, start, chunk = 1.0, 0.0, 1, 1 << 20
     while steps is None or start <= steps:
         stop = start + chunk if steps is None else min(start + chunk, steps + 1)
         i = np.arange(start, stop, dtype=float)
         # log p(n+i) - log p(n+i-1) = -log(1 + i/n); downwards the step
         # from n-i+1 to n-i is log(1 - (i-1)/n).
-        inc = -np.log1p(i / n) if side == "+" else np.log1p(-(i - 1) / n)
+        inc = -np.log1p(i / nf) if side == "+" else np.log1p(-(i - 1) / nf)
         off = base + np.cumsum(inc)
         total += float(np.exp(off).sum())
         base, start = float(off[-1]), stop
         if base < -45:
             break
-    return math.exp(_log_poisson_at_mean(n)) * total
+    return _log_poisson_at_mean(n) + math.log(total)
+
+
+def poisson_window(n: int, w: float, side: str) -> float:
+    """The mass whose logarithm is `log_poisson_window`."""
+    return math.exp(log_poisson_window(n, w, side))
 
 
 def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
@@ -248,12 +265,12 @@ def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
     if e <= 0:
         return 1.0
     rate = m * e**2 / (2 * (c.beta2(tilt) + c.kappa(tilt) * e / 3))
-    return min(1.0, _exp_up(-rate - mp.log(poisson_window(n, w, "+"))))
+    return min(1.0, _exp_up(-rate - log_poisson_window(n, w, "+")))
 
 
 def over_bound_best(eps: float, n: int, m: int) -> float:
     c = constants(mp.mpf(n) / m)
-    w2 = math.ceil(2 * math.sqrt(n)) - 1
+    w2 = window_width(n)
     return min(over_bound(eps, n, m, 0.0, math.inf, c),
                over_bound(eps, n, m, 1.0, 0, c),
                over_bound(eps, n, m, 1.0, w2, c))
@@ -368,23 +385,25 @@ class Linear:
             return math.inf
         load = lam * math.exp(lz)
         k = np.arange(1, len(self.hj))
-        pw = np.exp2(-k.astype(float))
 
         def log1mexp(x, logx):
             # ln(1 - e^-x); for x so small that it underflows, ln x
             with np.errstate(divide="ignore"):
                 return np.where(x < 1e-290, logx, np.log(-np.expm1(-np.maximum(x, 1e-290))))
 
-        logx = math.log(lam) + lz + np.log(pw)
-        l1 = log1mexp(load * pw, logx)
-        terms = s * self.hj[1:] - load * pw + l1
+        # 2^-k is below the float range for k > 1074, which a load above
+        # 2^1000 reaches: scale the load by 2^-k in one step instead
+        lpw = np.ldexp(load, -k)
+        logx = math.log(lam) + lz - k * math.log(2)
+        l1 = log1mexp(lpw, logx)
+        terms = s * self.hj[1:] - lpw + l1
         s_tail = max(s * self.hj[-1], s * self.h_inf)
         tail = s_tail + float(l1[-1])
         first = s * self.hj[0] - load
         common = lam * _expm1_minus(lz)
         if pad:
             rel = 1 + abs(lz)       # e^x carries the relative error of x times |x|
-            terms = terms + pad * (1 + np.abs(s * self.hj[1:]) + load * pw * rel + np.abs(l1))
+            terms = terms + pad * (1 + np.abs(s * self.hj[1:]) + lpw * rel + np.abs(l1))
             tail += pad * (1 + abs(s_tail) + abs(float(l1[-1])))
             first += pad * (1 + abs(s * self.hj[0]) + load * rel)
             common += pad * abs(common) * (1 + rel)
@@ -495,7 +514,7 @@ def _binomial_exponent(q: float, n: int, m: int, upper: bool) -> float:
         if (qq <= p0) if upper else (qq >= p0):
             return 0.0
         if qq <= 0:                     # lower side, C0 = 0: (1 - p0)^m
-            return float(m * mp.log1p(-p0))
+            return math.nextafter(float(m * mp.log1p(-p0)), math.inf)
         if qq >= 1:
             kl = -mp.log(p0) if p0 > 0 else mp.inf
         else:
@@ -522,7 +541,7 @@ def empty_upper(q: float, n: int, m: int) -> float:
     lam = n / m
     log_out = _binomial_exponent(q, n, m, upper=True)
     if lam < 50:
-        cond = _empty_linear(lam).chernoff_upper(m, m * q) - math.log(poisson_window(n, 0, "-"))
+        cond = _empty_linear(lam).chernoff_upper(m, m * q) - log_poisson_window(n, 0, "-")
         log_out = min(log_out, cond)
     return _exp_up(min(log_out, 0.0))
 
@@ -536,7 +555,7 @@ def empty_lower(q: float, n: int, m: int) -> float:
     lam = n / m
     log_out = _binomial_exponent(q, n, m, upper=False)
     if lam < 50:
-        cond = _empty_linear(lam).chernoff_lower(m, m * q) - math.log(poisson_window(n, 0, "+"))
+        cond = _empty_linear(lam).chernoff_lower(m, m * q) - log_poisson_window(n, 0, "+")
         log_out = min(log_out, cond)
     return _exp_up(min(log_out, 0.0))
 
@@ -562,7 +581,7 @@ def under_bound(eps: float, n: int, m: int, a: float, x1: float,
     lin = linear(lam, lambda j: np.exp2(-j.astype(float)) + slope * (j == 0) + const, theta)
     d = m * T / (1 - eps)
     x = d - (0 if tilt == 0 else theta * w)
-    main = _exp_up(min(0.0, lin.chernoff_upper(m, x) - math.log(poisson_window(n, w, "-"))))
+    main = _exp_up(min(0.0, lin.chernoff_upper(m, x) - log_poisson_window(n, w, "-")))
     left = empty_lower(a, n, m) if a > 0 else 0.0
     return empty_upper(x1, n, m), left, main
 
@@ -584,7 +603,7 @@ def under_bound_best(eps: float, n: int, m: int) -> float:
         x1 = math.exp(-lam * (1 - eta))
         chords += [(0.0, x1), (math.exp(-lam * (1 + eta)), x1)]
     chords += [(0.0, x1) for x1 in (1 / 16, 1 / 4, 1 / 2) if x1 > x0]
-    w2 = math.ceil(2 * math.sqrt(n)) - 1
+    w2 = window_width(n)
     best = 1.0
     for a, x1 in chords:
         if not (x1 > 1e-12 and a < x1 < 1):

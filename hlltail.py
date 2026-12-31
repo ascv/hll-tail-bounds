@@ -19,7 +19,6 @@ import mpmath as mp
 
 mp.mp.dps = 50
 TINY = 5e-324    # smallest positive float
-MIN_NORMAL = 2.2250738585072014e-308
 
 Real = Any  # an mpmath number
 
@@ -51,10 +50,10 @@ def _scales(n: int, m: int) -> int:
 def _positive(x) -> float:
     """float(x), but never 0.0 for a positive bound that underflows: the
     events bounded here have positive probability, so zero would not be
-    an upper bound. Below the normal range, where a float has few digits
-    or none, the value is rounded up."""
+    an upper bound. The conversion rounds to nearest, so the value is
+    moved up to the next float; this covers the last step only."""
     v = float(x)
-    return math.nextafter(v, 1.0) if v < MIN_NORMAL else v
+    return math.nextafter(v, math.inf) if v < 1 else v
 
 
 def raw_moment(j: int, n: int, m: int, terms: int | None = None) -> Real:
