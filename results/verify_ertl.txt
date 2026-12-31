@@ -8,7 +8,7 @@
   ok   windows of width ceil(2 sqrt n) - 1 have mass >= 3/10  min 0.4773
 3. Theorems 4 and 5 against exact probabilities (tiny sketches)
   ok   overestimation bound >= exact probability (bounds are trivial at this size)  max excess 0.0e+00
-  ok   underestimation bound >= exact probability  max excess 0.0e+00, 15 bounds below 1
+  ok   underestimation bound >= exact probability  max excess 0.0e+00, 21 bounds below 1
   ok   m = 2, step (i): P_n(A) pi <= P(B) in the Poisson model  max excess -3.3e-16
   ok   m = 2, step (ii): P(B) <= exp(-rate), a non-trivial bound  max excess -3.4e-01, 43 cases with P(B) > 0
 4. Proof of Theorem 4: Bennett's bound for the tilted summand

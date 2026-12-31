@@ -1,9 +1,9 @@
 Lemma 1: product inequality for the registers (exact, m = 2 and 3)
   [ok] E[prod] <= prod E: max ratio 0.99952561336
 Lemma 2: E[X^j] from the cdf equals the direct sum over the pmf
-  [ok] moment formula: max abs difference 5.35e-51
+  [ok] moment formula: max abs difference 4.01e-51
 Lemma 3: P(Y >= u) <= exp(-u)
-  [ok] exponential domination: max of log P(Y>=u) + u = 1.35e-43
+  [ok] exponential domination: max of log P(Y>=u) + u = 6.68e-52
 Lemma 4: central moments and the two moment generating functions
   [ok] central moments (k = 3..15): max ratio to the bound 0.32019
   [ok] right MGF (sub-gamma): max ratio to the bound 0.99302

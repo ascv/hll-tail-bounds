@@ -19,6 +19,7 @@ import mpmath as mp
 
 mp.mp.dps = 50
 TINY = 5e-324    # smallest positive float
+MIN_NORMAL = 2.2250738585072014e-308
 
 Real = Any  # an mpmath number
 
@@ -50,21 +51,23 @@ def _scales(n: int, m: int) -> int:
 def _positive(x) -> float:
     """float(x), but never 0.0 for a positive bound that underflows: the
     events bounded here have positive probability, so zero would not be
-    an upper bound."""
-    return max(float(x), TINY)
+    an upper bound. Below the normal range, where a float has few digits
+    or none, the value is rounded up."""
+    v = float(x)
+    return math.nextafter(v, 1.0) if v < MIN_NORMAL else v
 
 
 def raw_moment(j: int, n: int, m: int, terms: int | None = None) -> Real:
     """E[X^j] = (1 - 2^-j) * sum_{k>=0} 2^-jk * P(M <= k)   (Lemma 2)."""
     total = mp.mpf(0)
-    for k in range(terms or _scales(n, m)):
+    for k in range(_scales(n, m) if terms is None else terms):
         total += mp.mpf(2) ** (-j * k) * cdf(k, n, m)
     return (1 - mp.mpf(2) ** -j) * total
 
 
 def pmf(n: int, m: int, kmax: int | None = None) -> list[Real]:
     """P(M = k) for k = 0..kmax."""
-    kmax = kmax or _scales(n, m)
+    kmax = _scales(n, m) if kmax is None else kmax
     c = [cdf(k, n, m) for k in range(kmax + 1)]
     return [c[0]] + [c[k] - c[k - 1] for k in range(1, kmax + 1)]
 
@@ -124,7 +127,7 @@ def simple_bound(eps: float, m: int) -> float:
     b = 1.08 / m + 3e-4
     if eps <= b:
         return 1.0
-    return _positive(min(1.0, 2 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.2 * eps) ** 2))))
+    return _positive(min(mp.mpf(1), 2 * mp.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.2 * eps) ** 2))))
 
 
 def registers_needed(eps: float, delta: float) -> int:
@@ -150,11 +153,16 @@ def kl(q, p):
 
 def linear_counting_bounds(eps: float, n: int, m: int) -> tuple[float, float]:
     """(bound on P(L >= (1+eps) n), bound on P(L <= (1-eps) n)) for
-    L = m * ln(m / V), V the number of empty registers."""
+    L = m * ln(m / V), V the number of empty registers.
+
+    A positive bound too small for a float comes back as the smallest
+    positive float, not as zero."""
+    if m == 1:      # V = 0 and L is infinite as soon as n >= 1
+        return (1.0, 0.0) if n >= 1 else (0.0, 1.0)
     lam = mp.mpf(n) / m
     p0 = (1 - mp.mpf(1) / m) ** n
     q_hi = mp.exp(-(1 + eps) * lam)   # L >= (1+eps) n  <=>  V/m <= q_hi
     q_lo = mp.exp(-(1 - eps) * lam)   # L <= (1-eps) n  <=>  V/m >= q_lo
-    up = float(mp.exp(-m * kl(q_hi, p0))) if q_hi < p0 else 1.0
-    lo = float(mp.exp(-m * kl(q_lo, p0))) if q_lo > p0 else 1.0
+    up = _positive(mp.exp(-m * kl(q_hi, p0))) if q_hi < p0 else 1.0
+    lo = _positive(mp.exp(-m * kl(q_lo, p0))) if q_lo > p0 else 1.0
     return up, lo

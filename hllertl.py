@@ -28,6 +28,28 @@ mp.mp.dps = 40
 Real = Any
 
 ALPHA_INF = 1 / (2 * math.log(2))
+TINY = 5e-324        # smallest positive float
+MIN_NORMAL = 2.2250738585072014e-308
+
+
+def _exp_up(logv) -> float:
+    """exp(logv) as a float for a bound that is positive: below the normal
+    range, where a float has few digits or none, it is rounded up, so a
+    positive bound never becomes zero."""
+    v = float(mp.exp(logv))
+    return math.nextafter(v, 1.0) if v < MIN_NORMAL else v
+
+
+def _expm1_minus(x: float) -> float:
+    """e^x - 1 - x without cancellation near zero."""
+    if abs(x) >= 0.5:
+        return math.expm1(x) - x
+    total, term, j = 0.0, x * x / 2, 2
+    while abs(term) > 1e-18 * abs(total):
+        total += term
+        j += 1
+        term *= x / j
+    return total
 
 
 # ------------------------------------------------------------------ phi
@@ -141,12 +163,14 @@ def constants(lam) -> Constants:
 # -------------------------------------------------------------- Theorem 4
 
 def _log_poisson_at_mean(n: int) -> float:
-    """log P(Poisson(n) = n) for n >= 1, never above the true value.
+    """log P(Poisson(n) = n) for n >= 1.
 
     The direct formula -n + n log n - log n! subtracts numbers of order
     n log n and loses all digits for very large n. For n >= 50 this uses
     Stirling's series cut after a positive term, which bounds log n! from
-    above to within 1/(1680 n^7)."""
+    above to within 1/(1680 n^7). So cutting the series errs on the small
+    side; floating point rounding, of relative size about 1e-16, can have
+    either sign."""
     if n < 50:
         return -n + n * math.log(n) - math.lgamma(n + 1)
     return -(0.5 * math.log(2 * math.pi * n) + 1 / (12 * n)
@@ -172,9 +196,13 @@ def poisson_window(n: int, w: float, side: str) -> float:
 
     The terms are built from the one at n by the ratios p(k+1)/p(k) =
     n/(k+1). A half-line (w = inf) is cut where the terms fall below
-    e^-45 times the one at n, so the result errs on the small side."""
+    e^-45 times the one at n, so the result errs on the small side. For
+    n > 10^14 a half-line would take more than 10^8 terms, and the lower
+    bound 1/2 of Lemma 7 is returned instead (the mass is below 1/2 + 2e-8)."""
     if n == 0:
         return 1.0
+    if w == math.inf and n > 10**14:
+        return 0.5
     steps = int(w) if w != math.inf else None
     if side == "-":
         steps = n if steps is None else min(steps, n)
@@ -204,7 +232,7 @@ def over_bound(eps: float, n: int, m: int, tilt: float = 1.0, w: float = 0,
     if e <= 0:
         return 1.0
     rate = m * e**2 / (2 * (c.beta2(tilt) + c.kappa(tilt) * e / 3))
-    return min(1.0, max(float(mp.exp(-rate)), 5e-324) / poisson_window(n, w, "+"))
+    return min(1.0, _exp_up(-rate - mp.log(poisson_window(n, w, "+"))))
 
 
 def over_bound_best(eps: float, n: int, m: int) -> float:
@@ -275,12 +303,21 @@ class Linear:
 
     def log_mgf(self, s: float) -> float:
         """ln E exp(s [h(M) + theta (N - lam)]), from
-        E[z^N g(M)] = g(0) e^-lam + sum_{k>=1} g(k) e^{-lam + lam z (1 - 2^-k)} (1 - e^{-lam z 2^-k})."""
+        E[z^N g(M)] = g(0) e^-lam + sum_{k>=1} g(k) e^{-lam + lam z (1 - 2^-k)} (1 - e^{-lam z 2^-k}).
+
+        With z = e^x, x = s theta, and L = lam z, the right side times
+        e^{-x lam} is e^{lam (e^x - 1 - x)} times
+
+            g(0) e^-L + sum_{k>=1} g(k) e^{-L 2^-k} (1 - e^{-L 2^-k}),
+
+        the mean of g(M) at load L. It is computed in this form: adding
+        the exponents -lam + lam z (1 - 2^-k) directly loses every digit
+        once lam is near 10^16."""
         lam = self.lam
-        if s * self.theta > 600:
-            return math.inf
         lz = s * self.theta
-        z = math.exp(lz)
+        if lz > 600:
+            return math.inf
+        load = lam * math.exp(lz)
         k = np.arange(1, len(self.hj))
         pw = np.exp2(-k.astype(float))
 
@@ -290,11 +327,11 @@ class Linear:
                 return np.where(x < 1e-290, logx, np.log(-np.expm1(-np.maximum(x, 1e-290))))
 
         logx = math.log(lam) + lz + np.log(pw)
-        terms = s * self.hj[1:] - lam + lam * z * (1 - pw) + log1mexp(lam * z * pw, logx)
-        tail = (max(s * self.hj[-1], s * self.h_inf) - lam + lam * z
-                + float(log1mexp(lam * z * pw[-1:], logx[-1:])[0]))
-        total = logsumexp(np.concatenate([[s * self.hj[0] - lam, tail], terms]))
-        return float(total - s * self.theta * lam)
+        terms = s * self.hj[1:] - load * pw + log1mexp(load * pw, logx)
+        tail = (max(s * self.hj[-1], s * self.h_inf)
+                + float(log1mexp(load * pw[-1:], logx[-1:])[0]))
+        total = logsumexp(np.concatenate([[s * self.hj[0] - load, tail], terms]))
+        return float(total + lam * _expm1_minus(lz))
 
     def chernoff_upper(self, m: int, x: float) -> float:
         """ln of the Chernoff bound on P(sum_j U_j >= x)."""
@@ -366,33 +403,42 @@ def _empty_linear(lam: float) -> Linear:
 
 def empty_upper(q: float, n: int, m: int) -> float:
     """Lemma 11: bound on P_n(C0 >= m q). Minimum of the binomial (negative
-    association) bound and the conditioned bound with theta = x0, w = 0."""
+    association) bound and the conditioned bound with theta = x0, w = 0.
+
+    Zero is returned only if the event is impossible. A positive bound
+    too small for a float comes back as the smallest positive float."""
+    if n == 0:
+        return 1.0 if q <= 1 else 0.0
+    if m * q > m - 1:       # with n >= 1 at most m - 1 registers are empty
+        return 0.0
     lam = n / m
     logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
-    if q >= 1:
-        return 0.0
-    out = 1.0
-    if math.log(q) > logp0:
-        out = math.exp(-m * _kl(q, logp0))
+    log_out = 0.0
+    if q > 0 and math.log(q) > logp0:
+        log_out = -m * _kl(q, logp0)
     if lam < 50:
-        cond = math.exp(_empty_linear(lam).chernoff_upper(m, m * q)) / poisson_window(n, 0, "-")
-        out = min(out, cond)
-    return min(out, 1.0)
+        cond = _empty_linear(lam).chernoff_upper(m, m * q) - math.log(poisson_window(n, 0, "-"))
+        log_out = min(log_out, cond)
+    return _exp_up(min(log_out, 0.0))
 
 
 def empty_lower(q: float, n: int, m: int) -> float:
-    """Lemma 11: bound on P_n(C0 <= m q)."""
+    """Lemma 11: bound on P_n(C0 <= m q). Zeros are as in empty_upper."""
+    if n == 0:
+        return 1.0 if q >= 1 else 0.0
+    if q < 0 or m * q < m - n:      # at least m - n registers are empty
+        return 0.0
     lam = n / m
     logp0 = n * math.log1p(-1 / m) if m > 1 else -math.inf
-    out = 1.0
+    log_out = 0.0
     if q <= 0:
-        out = math.exp(m * math.log1p(-math.exp(logp0)))
+        log_out = m * math.log1p(-math.exp(logp0))
     elif math.log(q) < logp0:
-        out = math.exp(-m * _kl(q, logp0))
+        log_out = -m * _kl(q, logp0)
     if lam < 50:
-        cond = math.exp(_empty_linear(lam).chernoff_lower(m, m * q)) / poisson_window(n, 0, "+")
-        out = min(out, cond)
-    return min(out, 1.0)
+        cond = _empty_linear(lam).chernoff_lower(m, m * q) - math.log(poisson_window(n, 0, "+"))
+        log_out = min(log_out, cond)
+    return _exp_up(min(log_out, 0.0))
 
 
 # -------------------------------------------------------------- Theorem 5
@@ -413,8 +459,7 @@ def under_bound(eps: float, n: int, m: int, a: float, x1: float,
     lin = linear(lam, lambda j: np.exp2(-j.astype(float)) + slope * (j == 0) + const, theta)
     d = m * T / (1 - eps)
     x = d - (0 if tilt == 0 else theta * w)
-    main = math.exp(lin.chernoff_upper(m, x))
-    main = min(1.0, main / poisson_window(n, w, "-"))
+    main = _exp_up(min(0.0, lin.chernoff_upper(m, x) - math.log(poisson_window(n, w, "-"))))
     left = empty_lower(a, n, m) if a > 0 else 0.0
     return empty_upper(x1, n, m), left, main
 

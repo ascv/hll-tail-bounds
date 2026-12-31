@@ -70,13 +70,13 @@ def corollary5(eps: float, n: int, m: int) -> float:
     b = 2.5e-4
     if n < 8 * m or eps <= b:
         return 1.0
-    return max(5e-324, min(1.0, 5 * math.exp(-m * (eps - b) ** 2 / (2.2 * (1 + 1.45 * eps) ** 2))))
+    return he._exp_up(min(0.0, math.log(5) - m * (eps - b) ** 2 / (2.2 * (1 + 1.45 * eps) ** 2)))
 
 
 def corollary3a(eps: float, n: int, m: int) -> float:
     """Uniform overestimation bound, any n and m (relative to n-tilde)."""
-    return min(1.0, math.e * math.sqrt(n)
-               * math.exp(-m * eps**2 / (2 * (1 + eps) * (1.08 * (1 + eps) + 0.667 * eps))))
+    return he._exp_up(min(0.0, 1 + 0.5 * math.log(n)
+                          - m * eps**2 / (2 * (1 + eps) * (1.08 * (1 + eps) + 0.667 * eps))))
 
 
 def run(est: np.ndarray, n: int, m: int, label: str) -> None:
