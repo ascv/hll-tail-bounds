@@ -538,7 +538,14 @@ def under_bound_best(eps: float, n: int, m: int) -> float:
     lam = n / m
     x0 = math.exp(-lam)
     chords = []
-    for eta in (0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3, 0.37, 0.45, 0.6, 0.8):
+    etas = [0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3, 0.37, 0.45, 0.6, 0.8]
+    # With many registers the fraction of empty ones stays within a few
+    # standard deviations sd of x0, and a chord that is much wider gives
+    # up more than a small eps allows. Add chords of z standard deviations.
+    if 0 < x0 < 1:
+        sd = math.sqrt(x0 * (1 - x0) / m)
+        etas += [e for e in (z * sd / (x0 * lam) for z in (3, 4, 5, 6, 8, 10, 14, 20)) if e < 0.05]
+    for eta in etas:
         x1 = math.exp(-lam * (1 - eta))
         chords += [(0.0, x1), (math.exp(-lam * (1 + eta)), x1)]
     chords += [(0.0, x1) for x1 in (1 / 16, 1 / 4, 1 / 2) if x1 > x0]
