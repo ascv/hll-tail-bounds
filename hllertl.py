@@ -30,6 +30,7 @@ Real = Any
 ALPHA_INF = 1 / (2 * math.log(2))
 TINY = 5e-324        # smallest positive float
 MIN_NORMAL = 2.2250738585072014e-308
+ATOMS_MAX_LOAD = 1e5     # above it `linear` does not list the atoms of (N, M)
 
 
 def _exp_up(logv) -> float:
@@ -203,6 +204,8 @@ def poisson_window(n: int, w: float, side: str) -> float:
         return 1.0
     if w == math.inf and n > 10**14:
         return 0.5
+    if n > 10**14 and w >= math.ceil(2 * math.sqrt(n)) - 1 > 10**7:
+        return 0.3      # Lemma 7 again: a window of this width has mass >= 3/10
     steps = int(w) if w != math.inf else None
     if side == "-":
         steps = n if steps is None else min(steps, n)
@@ -282,21 +285,48 @@ class Linear:
     the paper (Section 14), with the tail of the series bounded from
     above, so Chernoff bounds built on it are upper bounds up to floating
     point rounding. `u` and `logp` list the atoms of (N, M) in a window
-    around the mean of N; they are used for moments and for tests only."""
+    around the mean of N; they are used for moments and for tests only.
+    The window has about 24 sqrt(lam) values of N, so at large loads the
+    atoms are not listed (`u` and `logp` are None) and the mean and the
+    variance come from sums over the register values alone."""
 
     lam: float
     theta: float
     hj: np.ndarray      # h(0), ..., h(J)
     h_inf: float        # lim h(k)
-    u: np.ndarray       # values of h(M) + theta (N - lam) on the atoms
-    logp: np.ndarray
+    u: np.ndarray | None        # values of h(M) + theta (N - lam) on the atoms
+    logp: np.ndarray | None
+
+    def _register_moments(self) -> tuple[float, float]:
+        """Mean and variance from the law of M and
+
+            Cov(h(M), N) = lam [sum_{k>=1} h(k) 2^-k (2 c_{k-1} - c_k) - h(0) c_0],
+
+        c_k = P(M <= k) = exp(-lam 2^-k), which follows from the series
+        in log_mgf by differentiating at z = 1. The covariance does not
+        change when a constant is added to h, and the mean is subtracted
+        first."""
+        lam = self.lam
+        j = np.arange(len(self.hj), dtype=float)
+        c = np.exp(-lam * np.exp2(-j))
+        pm = -c * np.expm1(-lam * np.exp2(-j))
+        pm[0] = c[0]
+        mu = float(np.sum(pm * self.hj))
+        hc = self.hj - mu
+        var_h = float(np.sum(pm * hc**2))
+        cov = lam * (float(np.sum(hc[1:] * np.exp2(-j[1:]) * (2 * c[:-1] - c[1:]))) - hc[0] * c[0])
+        return mu, var_h + self.theta**2 * lam + 2 * self.theta * cov
 
     @property
     def mean(self) -> float:
+        if self.u is None:
+            return self._register_moments()[0]
         return float(np.sum(np.exp(self.logp) * self.u))
 
     @property
     def var(self) -> float:
+        if self.u is None:
+            return self._register_moments()[1]
         p = np.exp(self.logp)
         mu = np.sum(p * self.u)
         return float(np.sum(p * (self.u - mu) ** 2))
@@ -347,6 +377,8 @@ class Linear:
         """Smallest c with E[(U - EU)_+^q] <= q! Var c^(q-2) / 2 for 3 <= q <= qmax,
         on the listed atoms. This is a lower estimate of the constant c of
         Theorem 5, not a certificate: moments beyond qmax are not checked."""
+        if self.u is None:
+            raise ValueError("the atoms are not listed at this load")
         w = np.maximum(self.u - self.mean, 0.0)
         pos = w > 0
         lw, lp = np.log(w[pos]), self.logp[pos]
@@ -373,15 +405,17 @@ def linear(lam: float, h: Callable[[np.ndarray], np.ndarray], theta: float = 0.0
     """h must be monotone. Its limit h_inf is taken to be h(4000) unless
     given, which is right for the functions used here: a constant plus
     multiples of 2^-k and of the indicator of k = 0."""
+    jmax = 70 + max(0, int(math.log2(max(lam, 1.0))))
+    hj = h(np.arange(0, jmax + 1)).astype(float)
+    if h_inf is None:
+        h_inf = float(h(np.array([4000]))[0])
+    if theta != 0 and lam > ATOMS_MAX_LOAD:
+        return Linear(lam, theta, hj, h_inf, None, None)
     k, j, lp = joint_atoms(lam, need_n=theta != 0)
     u = h(j).astype(float)
     if theta != 0:
         assert k is not None
         u = u + theta * (k - lam)
-    jmax = 70 + max(0, int(math.log2(max(lam, 1.0))))
-    hj = h(np.arange(0, jmax + 1)).astype(float)
-    if h_inf is None:
-        h_inf = float(h(np.array([4000]))[0])
     return Linear(lam, theta, hj, h_inf, u, lp)
 
 
