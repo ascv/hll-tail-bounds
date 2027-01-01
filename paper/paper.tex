@@ -30,18 +30,19 @@
 
 \begin{abstract}
 HyperLogLog estimates the number $n$ of distinct items in a stream using
-$m$ small registers. Its relative standard error is about
+$m$ small registers. Its familiar relative standard error is about
 $1.04/\sqrt m$, but a standard error alone says little about the
 probability of a large estimation error. We prove explicit,
 non-asymptotic bounds on the probability that the estimate differs from
 $n$ by more than a given fraction, for two estimators under an ideal
 hash model.
 
-For the raw estimator of Flajolet, Fusy, Gandouet and Meunier we obtain
+For the raw estimator of Flajolet et al.\ we obtain
 Bernstein-type bounds from the negative association of the registers.
-At large loads $n/m$ the quadratic term of the exponent has the rate
-suggested by the classical variance calculation. With the usual
-normalising constants, $m$ a power of two and $n \ge 5m$, the bound is a
+At large loads $n/m$ the quadratic term of the exponent has
+approximately the rate suggested by the classical variance calculation.
+With the usual normalising constants, $m = 2^p \ge 64$ and
+$n \ge 5m$, the bound is a
 closed formula: for example, $m = 8192$ registers guarantee a relative
 error below $5\%$ with probability at least $99\%$. At small loads the
 raw estimate concentrates about a value far from $n$.
@@ -189,11 +190,13 @@ $E$ about a deterministic \emph{centre} $\tilde n$, for every $n$, $m$ and
 $\varepsilon$. The centre is the value that $E$ takes when its
 denominator is replaced by its mean. The bounds are expressed through
 the exact mean and variance of the \emph{register weight} $2^{-M_j}$.
-For small $\varepsilon$ the exponent is $m\varepsilon^2/(2\beta^2)$,
+For small $\varepsilon$ the leading term of the exponent is
+$m\varepsilon^2/(2\beta^2)$,
 where the \emph{variance constant} $\beta^2$ is the variance of this
 weight divided by the square of its mean. When $n/m$ is large, $\beta^2$ is within a
 relative $3\cdot10^{-4}$ of $3\ln2 - 1$, the variance constant in the analysis of
-Flajolet et al.~\cite{FFGM07}, so this is the Gaussian rate. In the range
+Flajolet et al.~\cite{FFGM07}, so this is the Gaussian rate up to that
+relative error. In the range
 $n \ge 5m$ (HyperLogLog++ corrects the bias of the raw estimate only
 when that estimate is at most $5m$~\cite{HNH13}), all constants can
 be made explicit and $\tilde n$ can be replaced by $n$;
@@ -229,10 +232,10 @@ variance constant, which we denote by $\beta_f^2$, is at most $1.08$;
 \item a bound for underestimation that also holds for all $n$ and $m$
 (Theorem~\ref{the:5}). It contains parameters to be chosen and is
 evaluated numerically. For $n \ge 8m$ it reduces to a closed form
-(Corollary~\ref{cor:4}) whose exponent is
-$m\eta^2/(2(1.0851 + 3.145\,\eta))$ with
-$\eta \approx \varepsilon/(1-\varepsilon)$: quadratic for small
-deviations and linear for large ones. Here the two tails really
+(Corollary~\ref{cor:4}) whose main term has the exponent
+$m\eta^2/(2(1.0851 + 3.145\,\eta))$, where $\eta$ is
+$\varepsilon/(1-\varepsilon)$ reduced by $2.35\cdot10^{-4}$: quadratic
+for small deviations and linear for large ones. Here the two tails really
 differ. When there are only two items, both fall in the same register
 with probability $1/m$, and the estimate is then close to $1$ and not
 to $2$. So a bound
@@ -256,11 +259,13 @@ register tends to infinity (Proposition~\ref{pro:clt2}).
 \paragraph{Further results.} Theorem~\ref{the:3} is a bound of the same
 kind for linear counting; it follows from known facts and is included
 because its proof is reused. Proposition~\ref{pro:1} shows that the
-bounds for Ertl's estimator survive, with a negligible change of the
-thresholds, when the registers have a finite number of bits as in any
-implementation. Remark~\ref{rem:original} extends
-Corollary~\ref{cor:2} to the original algorithm, which switches between
-the raw estimator and linear counting.
+bounds for Ertl's estimator survive, with an explicit change of the
+thresholds that is negligible for a 64-bit hash, when the registers
+have a finite number of bits as in any implementation.
+Remark~\ref{rem:original} extends
+Corollary~\ref{cor:2}, for $\varepsilon \le 1/2$, to the original
+algorithm, which switches between the raw estimator and linear counting
+(without its correction for very large cardinalities).
 
 \begin{table}[htbp]
 \centering
@@ -285,7 +290,7 @@ Corollary~\ref{cor:5} & Ertl & both & $n \ge 8m$ & $n$ & $5$ \\
 \caption{The main bounds. ``Upper'' is overestimation and ``lower''
 underestimation. The \emph{centre} is the point about which deviations
 are measured: $n$ itself; the centre $\tilde n$ of the raw estimator,
-which is close to $n$ only at large loads; or the centre $n^\ast$ of
+which with the usual constants is close to $n$ only at large loads; or the centre $n^\ast$ of
 Ertl's estimator, for which $|n^\ast/n - 1| \le 10^{-5}$ at every load.
 The \emph{prefactor} is the factor in front of the exponential;
 $\pi^\pm_{n,w}$ is the probability of a Poisson window
@@ -303,19 +308,20 @@ small term.}\label{tab:summary}
 
 Both estimators are reciprocals of statistics built from the registers,
 so we study the concentration of their denominators. This reverses the
-tails: overestimation of $n$ corresponds to a downward fluctuation of
-the denominator and underestimation to an upward one. The registers are
+tails: the estimate is large when the denominator is small, and small
+when the denominator is large. The registers are
 not independent: there are exactly $n$ items, so a register
 that receives many items leaves fewer for the others. The two halves of the
 paper deal with this dependence in two different ways.
 
 \paragraph{Negative association (raw estimator).} The registers are
 \emph{negatively associated} (Lemma~\ref{lem:1}). For such variables the
-moment generating function of a sum of monotone functions is at most
+moment generating function of a sum of functions of separate registers,
+all nondecreasing or all nonincreasing, is at most
 what it would be under independence, so every Chernoff-type argument for
 independent summands applies to $Z = \sum_j 2^{-M_j}$. Two more
 ingredients give the right constants. First, $2^{-M_j}$ lies in $[0,1]$
-but is typically of size $m/n$; rescaled by $n/m$ it is stochastically
+but at large loads is typically of size $m/n$; rescaled by $n/m$ it is stochastically
 dominated by an exponential variable (Lemma~\ref{lem:3}), and this is
 why the bounds do not degrade as $n/m$ grows. Second, we use Bennett's
 and Bernstein's inequalities with the exact variance of the register
@@ -329,9 +335,10 @@ We call a sum of this kind over the scales $\lambda 2^{-k}$ a
 \emph{dyadic sum}. Taken over \emph{all} integers $k$ it is constant up
 to a relative $10^{-5}$, which is the source of the small numbers in
 our statements. The raw estimator lacks the terms with $k < 0$, and
-this is its bias at small loads; Ertl's correction supplies exactly
-these terms (Section~\ref{sec:constants} and the beginning
-of Section~\ref{sec:ertl}).
+this is its bias at small loads. Ertl's correction, evaluated at the
+mean fraction $e^{-\lambda}$ of empty registers of the Poisson model,
+supplies exactly these terms (Section~\ref{sec:constants} and the
+beginning of Section~\ref{sec:ertl}).
 
 \paragraph{From the denominator of Ertl's estimator to a sum.} The
 denominator of $\hat E$ is not a sum over the registers, because
@@ -347,13 +354,15 @@ terms of Theorem~\ref{the:5}. In both cases we are left with a sum $S$
 over the registers, which we call a \emph{linearised denominator}.
 
 \paragraph{Poisson model, conditioning and regression adjustment (Ertl's estimator).}
-Comparing with independent registers, as negative association does,
-amounts to letting the total number of items be random, and a random
-total adds a variance that the real sketch, with exactly $n$ items,
-does not have. The addition is negligible when $n \gg m$ and large when
-$n \ll m$ (Figure~\ref{fig:na}). For the tangent linearisation of
-Ertl's denominator it is of order $m/n$ times the variance that remains
-without it (equation~\eqref{eq:betat}). Since Ertl's
+A sketch with independent registers cannot have exactly $n$ items: its
+total is random, and a random total adds a variance that the real
+sketch does not have. For the raw estimator, the comparison with
+independent copies of one register discards the negative covariances
+between the registers, which matters little when $n \gg m$ and much
+when $n \ll m$ (Figure~\ref{fig:na}). For the tangent linearisation of
+Ertl's denominator in the Poisson model, the variance that is explained
+by linear regression on the total is of order $m/n$ times the variance
+that remains (equation~\eqref{eq:betat}). Since Ertl's
 estimator is designed for all $n$, we need an argument that does not pay
 for this fluctuation.
 
@@ -414,7 +423,8 @@ applications; we carry this out for Ertl's estimator in
 Proposition~\ref{pro:clt}, and Remark~\ref{rem:cltnotes}(c) notes the
 same for the raw estimator. For Ertl's estimator,
 Proposition~\ref{pro:clt2} shows that the normal limit holds for a
-sequence of sketches exactly when $n^2/m \to \infty$.
+sequence of sketches with $m \to \infty$ exactly when
+$n^2/m \to \infty$.
 Applications that need error control have
 therefore used the standard error together with inequalities of
 Chebyshev type, as in~\cite{BRV11}.
@@ -555,7 +565,8 @@ and~\ref{the:2} hold for any $\alpha$.
 \endgroup
 \subsection{Moments and constants of one register}
 
-A register that receives about $\lambda = n/m$ items typically holds a
+At large loads a register receives about $\lambda = n/m$ items and
+typically holds a
 rank near $\log_2\lambda$, so its weight $X_j$ is of size $1/\lambda$. The
 natural variable is therefore the rescaled weight
 \[Y_j = \lambda X_j, \qquad \lambda = \frac nm,\]
@@ -1461,7 +1472,7 @@ involves the dyadic sum $F_1$ without its part $H_1$, the terms with
 $k < 0$ in~\eqref{eq:FGH}, and $H_1$ is not small unless $n/m$ is large
 (Figure~\ref{fig:constants}). Ertl's
 estimator~\cite{E17} adds to the denominator a term, computed from the
-number of empty registers, that restores the missing part. This half of the paper
+number of empty registers, that estimates the missing part. This half of the paper
 proves tail bounds for it.
 
 A second difficulty at small loads concerns the proof and not the
@@ -1687,7 +1698,8 @@ $N = n$ divides the bound by $\mathbb{P}(N = n)$, which is of order
 $1/\sqrt n$. For an event that is monotone in the registers one can
 instead condition on $N$ lying in an interval $[n, n+w]$ or $[n-w, n]$,
 which we call a \emph{window} of width $w$; the bound is then divided
-by the probability of the window, which is larger. This quotient is the
+by the probability of the window, which is larger. The reciprocal of
+that probability is the
 prefactor of our bounds. Let $N$ be a Poisson variable with mean $n$.
 For an integer $w \ge 0$ or $w = \infty$ put
 \[\pi^+_{n,w} = \mathbb{P}(n \le N \le n + w), \qquad \pi^-_{n,w} = \mathbb{P}(n - w \le N \le n).\]
@@ -1725,7 +1737,7 @@ has the prefactor
 $1/\pi^+_{n,0} \le e\sqrt n$ and leaves the deviation unchanged. A
 window of width about $2\sqrt n$ has a constant prefactor but reduces
 the deviation $\varepsilon/(1+\varepsilon)$ by about $2t/\sqrt n$. The
-whole half-line ($w = \infty$) has the prefactor $2$ but is available
+whole half-line ($w = \infty$) has a prefactor of at most $2$ but is available
 only without adjustment. The combinations that are useful in practice
 are the three parts of the next corollary, which also replaces the
 constants by numbers.
@@ -1772,8 +1784,9 @@ function of $\varepsilon$ that is quadratic for small $\varepsilon$, so
 for fixed $\varepsilon$ and $n$ the bound decreases exponentially in
 the number of registers. It is not a Gaussian tail in $\varepsilon$:
 for fixed $m$ the exponent
-stays below $m/3.494$ however large $\varepsilon$ is. No bound
-could do much better, because for $n = m = 1$ the estimator is
+stays below $m/3.494$ however large $\varepsilon$ is. A Gaussian tail
+in $\varepsilon$ is impossible in general, because for $n = m = 1$ the
+estimator is
 $\alpha_\infty 2^{M_1}$, and the probability that it exceeds a
 threshold $x$ decreases only like $1/x$. The prefactor $e\sqrt n$ is
 the price of conditioning on a single value of the Poisson number of
@@ -1890,9 +1903,9 @@ Remark~\ref{rem:chord}, together with Corollary~\ref{cor:4} at the load
 $8$. Where it applies, Corollary~\ref{cor:5} is shown
 after conversion from deviations about $n$ to deviations about $n^\ast$.
 The dotted curve is the normal approximation with variance
-$\beta_f^2/m$, which is not a bound. Simulated points with fewer than ten events are not shown. The bounds
-are loosest at small deviations, where the prefactor
-(Remark~\ref{rem:prefactor}) matters most.}\label{fig:ertltails}
+$\beta_f^2/m$, which is not a bound. Simulated points with fewer than ten events are not shown. At
+small deviations the bounds are close to $1$, because of the prefactor
+(Remark~\ref{rem:prefactor}).}\label{fig:ertltails}
 \end{figure}
 
 When $n \ge 8m$, empty registers are rare, the chord can be taken
@@ -1944,9 +1957,10 @@ Implementations store $\min(M_j, q+1)$ in a few bits, and Ertl's
 estimator has a second correction term for the registers that have
 reached the cap. The next proposition is a deterministic bound on the
 difference between the reciprocals of the two estimates: for every
-outcome, the cap changes the reciprocal by a negligible amount. The bounds above
-then apply to the estimator as implemented after a small, explicit
-change of the thresholds.
+outcome, the cap changes the reciprocal by at most an explicit amount.
+The bounds above then apply to the estimator as implemented after an
+explicit change of the thresholds, which is negligible for registers of
+practical width.
 
 Let $q \ge 0$ be an integer and let the registers hold
 $\min(M_j, q+1)$. Write $C_k$ for the number of registers equal to $k$
@@ -2541,7 +2555,7 @@ one of the two exceptional events. Its other endpoint must be large
 enough to make the remaining exceptional event unlikely, and small
 enough to keep the slope of the chord small; $x_1 = 1/16$ gives
 convenient constants. The probability of the remaining exceptional
-event is the second exponential of Corollary~\ref{cor:4}. For the first
+event is bounded by the second exponential of Corollary~\ref{cor:4}. For the first
 we return to the exponential domination that served for the raw
 estimator, and so avoid having to find the moment constant $c_\ast$ of
 Theorem~\ref{the:5}(ii).
@@ -2706,7 +2720,7 @@ variance converge as well (Proposition~\ref{pro:clt}). For loads that
 vary with $m$, the error is asymptotically normal exactly when
 $n^2/m \to \infty$ (Proposition~\ref{pro:clt2}). The first result shows
 that no bound for overestimation with a bounded prefactor can have a
-constant smaller than $\beta_f^2$ in its exponent
+constant smaller than $\beta_f^2$ in the quadratic term of its exponent
 (Remark~\ref{rem:cltnotes}). The results of this section are not used
 in the proofs of the tail bounds, and unlike those bounds they give no
 guarantee for a given $m$.
@@ -3102,8 +3116,8 @@ uses, a local limit estimate for $N$ should replace it by a constant.
 Corollary~\ref{cor:3}(b) and (c) are two elementary ways around it. Part
 (b) lowers the deviation $\varepsilon/(1+\varepsilon)$ by $2.01/\sqrt n$,
 which is small against the standard error $\beta_f/\sqrt m$ when
-$n \gg m$; part (c) raises the variance constant by
-$(F_2/F_1)^2/\lambda$.
+$n \gg m$; giving up the adjustment, as in part (c), raises the exact
+variance constant by $(F_2/F_1)^2/\lambda$.
 \end{remark}
 
 \begin{remark}[Underestimation at small $n$ can be as likely as $1/m$]\label{rem:poisson}
@@ -3304,12 +3318,13 @@ probabilities use larger samples to resolve rarer events.}\label{tab:sims}
 \paragraph{Findings for the raw estimator.} The bounds of
 Theorem~\ref{the:2} follow the shape of the simulated tails over six
 orders of magnitude and stay above them, in part by the polynomial
-factor that Chernoff bounds lose (Figure~\ref{fig:tails}). They are far
-below Chebyshev's inequality and apply where the bounds of~\cite{G26} do
-not (Figure~\ref{fig:rates}). The centre and the constants are stable
-for $n \ge 5m$ and degrade quickly below (Figure~\ref{fig:constants}),
-which is what Corollaries~\ref{cor:1} and~\ref{cor:2} quantify
-(Figure~\ref{fig:needed}). The comparison with independent registers,
+factor that Chernoff bounds lose (Figure~\ref{fig:tails}). Far in the
+tails they fall well below the Chebyshev heuristic shown in the same
+figure, and they apply where the bounds of~\cite{G26} do not
+(Figure~\ref{fig:rates}). The centre and the constants are stable
+for $n \ge 5m$, which is what Corollaries~\ref{cor:1} and~\ref{cor:2}
+quantify (Figure~\ref{fig:needed}), and they degrade quickly below
+(Figure~\ref{fig:constants}). The comparison with independent registers,
 on which the negative-association argument rests, gives away a
 substantial part of the reduction in variance at small loads
 (Figure~\ref{fig:na}).
@@ -3318,16 +3333,17 @@ substantial part of the reduction in variance at small loads
 $\beta_f^2$ tracks the simulated variance across five decades of load,
 while the unadjusted $\beta_E^2$ diverges at small loads
 (Figure~\ref{fig:ertlvar}). The bounds of Theorems~\ref{the:4}
-and~\ref{the:5} are most conservative at small deviations, where the
-prefactor $1/\pi^\pm_{n,w}$ has the largest effect
-(Figure~\ref{fig:ertltails}).
+and~\ref{the:5} carry little information at small deviations, where
+the prefactor $1/\pi^\pm_{n,w}$ keeps them close to $1$. At larger
+deviations they exceed the observed frequencies by a factor that grows
+with the deviation (Figure~\ref{fig:ertltails}).
 
 \section{Conclusion and open questions}\label{sec:conclusion}
 
 For the raw HyperLogLog estimator, a Chernoff argument that combines
 negative association, exponential domination of the rescaled register
-weights and their exact variance gives explicit bounds with the
-Gaussian rate at large loads. For the question that opened the paper,
+weights and their exact variance gives explicit bounds with
+approximately the Gaussian rate at large loads. For the question that opened the paper,
 accuracy of $5\%$ with probability $99\%$, Corollary~\ref{cor:2} gives
 the guarantee from $m = 8192$ registers, the first power of two that it
 allows, when $n \ge 5m$. For Ertl's estimator Corollary~\ref{cor:5}
@@ -3340,9 +3356,9 @@ Two quantities explain what changes outside the range of these closed
 forms. The first is the load $n/m$. When it is small, the raw estimate
 is far from $n$ however little its denominator fluctuates, because the
 terms of a dyadic sum with negative index are missing. Ertl's
-correction restores these terms and keeps the centre within a relative
-$10^{-5}$ of $n$, and the regression adjustment recovers the reduction
-in variance that a comparison with independent registers gives away.
+correction estimates these terms and keeps the centre within a relative
+$10^{-5}$ of $n$, and the regression adjustment removes the variance
+that is explained by the random total of the Poisson model.
 The result is an explicit bound for overestimation at every load. For
 underestimation the general bound must be evaluated numerically.
 
