@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this paper or its code, please cite the paper."
+title: "Explicit tail bounds for HyperLogLog"
+type: software
+abstract: >-
+  The paper "Explicit tail bounds for HyperLogLog" and the scripts that
+  produce every number, check and figure in it.
+authors:
+  - family-names: Andersen
+    given-names: Joshua
+date-released: 2026-12-31
+repository-code: "https://github.com/ascv/hll-tail-bounds"
+url: "https://github.com/ascv/hll-tail-bounds"
+license: MIT
+keywords:
+  - HyperLogLog
+  - cardinality estimation
+  - count-distinct problem
+  - tail bounds
+  - concentration inequalities
+  - negative association
+  - streaming algorithms
+  - probabilistic data structures
+preferred-citation:
+  type: unpublished
+  title: "Explicit tail bounds for HyperLogLog"
+  authors:
+    - family-names: Andersen
+      given-names: Joshua
+  year: 2026
+  month: 12
+  date-released: 2026-12-31
+  notes: "Manuscript"
+  license: CC-BY-4.0
+  url: "https://github.com/ascv/hll-tail-bounds"

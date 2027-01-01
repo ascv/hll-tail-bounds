@@ -1,10 +1,48 @@
-# Tail bounds for the HyperLogLog estimator
+# Explicit tail bounds for HyperLogLog
 
-The paper *Explicit tail bounds for HyperLogLog* ([paper/paper.pdf](paper/paper.pdf),
-source in `paper/paper.tex`) and the scripts that produce every number,
-check and figure in it. One optional experiment uses the
+Joshua Andersen, 31 December 2026
+
+**Paper:** [paper/paper.pdf](paper/paper.pdf) (LaTeX source in
+[paper/paper.tex](paper/paper.tex))
+
+This repository holds the paper and the scripts that produce every
+number, check and figure in it. One optional experiment uses the
 [HLL](https://github.com/ascv/HyperLogLog) Python extension, a C
 implementation of the sketch.
+
+## Abstract
+
+HyperLogLog estimates the number $n$ of distinct items in a stream using
+$m$ small registers. Its familiar relative standard error is about
+$1.04/\sqrt m$, but a standard error alone says little about the
+probability of a large estimation error. We prove explicit,
+non-asymptotic bounds on the probability that the estimate differs from
+$n$ by more than a given fraction, for two estimators under an ideal
+hash model.
+
+For the raw estimator of Flajolet et al. we obtain Bernstein-type bounds
+from the negative association of the registers. At large loads $n/m$ the
+quadratic term of the exponent has approximately the rate suggested by
+the classical variance calculation. With the usual normalising
+constants, $m = 2^p \ge 64$ and $n \ge 5m$, the bound is a closed
+formula: for example, $m = 8192$ registers guarantee a relative error
+below 5% with probability at least 99%. At small loads the raw estimate
+concentrates about a value far from $n$.
+
+Ertl's improved estimator corrects this using the number of empty
+registers, and our bounds for it are centred at a point $n^\ast$ within
+a relative $10^{-5}$ of $n$ at every load. We bound overestimation by an
+explicit formula for all $n$ and $m$. The general bound for
+underestimation is evaluated numerically, and for $n \ge 8m$ there is a
+closed two-sided form about $n$, by which $6354$ registers suffice in
+the example above. For overestimation we replace the corrected
+denominator by a sum over the registers. In a model with independent
+registers and a Poisson number of items, we subtract the component of
+this sum that is explained by linear regression on the number of items,
+and then condition on that number. The resulting variance constant is
+also the variance of the normal limit at a fixed load. After centring
+and scaling at the current load, Ertl's estimator is asymptotically
+standard normal as $m \to \infty$ exactly when $n^2/m \to \infty$.
 
 ## Results
 
@@ -46,15 +84,15 @@ bound that `hllertl.under_bound_best` evaluates numerically.
 
 | file | purpose |
 |---|---|
-| `paper/paper.tex`, `paper/paper.pdf` | the paper (build with `latexmk -pdf paper.tex` in `paper/`) |
-| `hlltail.py` | raw estimator: exact register moments and the bounds as functions |
-| `verify_lemmas.py` | raw estimator: evaluates both sides of the inequalities of the proofs, at 50 digits |
-| `simulate.py` | raw estimator: Monte Carlo of the exact model against the bounds |
-| `hllertl.py` | Ertl's estimator: constants and bounds as functions |
-| `verify_ertl.py` | Ertl's estimator: numerical checks, and the interval enclosure of Lemma 10 |
-| `simulate_ertl.py` | Ertl's estimator: Monte Carlo against the bounds, optionally with the C library |
-| `make_figures.py`, `make_figures_ertl.py` | draw the figures into `figures/` (PDF and PNG) |
-| `results/` | output of the last run of the scripts |
+| [`paper/paper.tex`](paper/paper.tex), [`paper/paper.pdf`](paper/paper.pdf) | the paper (build with `latexmk -pdf paper.tex` in `paper/`) |
+| [`hlltail.py`](hlltail.py) | raw estimator: exact register moments and the bounds as functions |
+| [`verify_lemmas.py`](verify_lemmas.py) | raw estimator: evaluates both sides of the inequalities of the proofs, at 50 digits |
+| [`simulate.py`](simulate.py) | raw estimator: Monte Carlo of the exact model against the bounds |
+| [`hllertl.py`](hllertl.py) | Ertl's estimator: constants and bounds as functions |
+| [`verify_ertl.py`](verify_ertl.py) | Ertl's estimator: numerical checks, and the interval enclosure of Lemma 10 |
+| [`simulate_ertl.py`](simulate_ertl.py) | Ertl's estimator: Monte Carlo against the bounds, optionally with the C library |
+| [`make_figures.py`](make_figures.py), [`make_figures_ertl.py`](make_figures_ertl.py) | draw the figures into [`figures/`](figures/) (PDF and PNG) |
+| [`results/`](results/) | output of the last run of the scripts |
 
 ## Figures
 
@@ -126,7 +164,23 @@ on empty registers is computed with 100 digits. Loads `n/m` must fit in
 a float (below about 1e308). The theorems themselves have no such
 limits.
 
+## Citing
+
+```bibtex
+@misc{andersen2026explicit,
+  author       = {Andersen, Joshua},
+  title        = {Explicit tail bounds for {HyperLogLog}},
+  year         = {2026},
+  month        = dec,
+  note         = {Manuscript},
+  howpublished = {\url{https://github.com/ascv/hll-tail-bounds}}
+}
+```
+
+The same data is in [`CITATION.cff`](CITATION.cff), which GitHub shows
+under "Cite this repository".
+
 ## License
 
-The code is under the MIT license (see `LICENSE`). The paper is under
-CC BY 4.0.
+The code is under the MIT license (see [`LICENSE`](LICENSE)). The paper
+is under CC BY 4.0.
