@@ -65,8 +65,9 @@ linear regression on the number of items, which removes the part of the
 variance that is due to the linear dependence on that number. The resulting variance
 constant depends on the load, from
 about $1/2$ at small loads to about $3\ln 2 - 1$ at large loads. By a
-classical conditional limit theorem it is the asymptotic variance
-constant of $\hat E$ when $m \to \infty$ at a fixed load. In
+classical conditional limit theorem it is the limit of
+$m\operatorname{Var}(\hat E)/(n^\ast)^2$ when $m \to \infty$ at a fixed
+load, where the centre $n^\ast$ is within a relative $10^{-5}$ of $n$. In
 simulations with $m = 1024$ it is within about $1\%$ of
 $m\operatorname{Var}(\hat E)/n^2$ for $n/m$ between $0.1$ and $1000$.
 \end{abstract}
@@ -2613,8 +2614,9 @@ $\lambda$, the exponent of Theorem~\ref{the:4} with $t = 1$ and $w = 0$ tends
 to $x^2/(2\beta_f^2)$. (For that range of $\varepsilon$ the bound itself is
 above $1$, because of its prefactor.) Proposition~\ref{pro:clt} below
 shows that $\beta_f^2$ is the variance constant of the normal limit of
-$\hat E$ at a fixed load, so this coefficient is the right one. The
-simulations agree when $m$ is large: with
+$\hat E$ at a fixed load, and Remark~\ref{rem:cltnotes}(a) deduces that
+no bound with a bounded prefactor can have a smaller constant in its
+quadratic term. The simulations agree when $m$ is large: with
 $m = 1024$ and about $200\,000$ sketches per load,
 $m\operatorname{Var}(\hat E)/n^2$ is within about $1\%$ of $\beta_f^2$ for
 loads from $0.1$ to $1000$ (Figure~\ref{fig:ertlvar}); at $n = 5m$ it is
@@ -2682,10 +2684,12 @@ $R = \hat E/n^\ast - 1$ and
 where $V_j$ is the linearised summand of register $j$. By Step 1,
 $\sqrt m\,L$ converges in distribution, with all its moments, to a
 centred normal variable whose variance is the residual variance of the
-regression of $V$ on $N_1$ divided by $T^2$. This residual variance is
-$\operatorname{Var}(U_1) = T^2\beta_f^2$ (end of
-Section~\ref{sec:onepoisson}), so the
-limit is $\mathcal N(0, \beta_f^2(\lambda_\infty))$.
+regression of $V$ on $N_1$ divided by $T^2$. The coefficient of that
+regression is $-\theta^\ast$ (end of Section~\ref{sec:onepoisson}), so
+the residual variance is
+$\operatorname{Var}\bigl(V + \theta^\ast(N_1 - \lambda)\bigr) = T^2\beta_f^2$
+by~\eqref{eq:betat} with $t = 1$, and the limit is
+$\mathcal N(0, \beta_f^2(\lambda_\infty))$.
 
 \emph{Step 3: the remainder.} We show that
 $m\,\mathbb{E}\bigl[(R - L)^2\bigr] \to 0$. Both coordinates of the limit
@@ -2728,17 +2732,31 @@ $\hat E/n^\ast$ is the variance of $R$, and the three claims follow.
 
 \begin{remark}[What the limit theorem does and does not give]\label{rem:cltnotes}
 (a) \emph{The coefficient of the exponent.} Suppose that for some
-constants $C$ and $b$, all large $m$ and all $\varepsilon$ in an
+constants $C > 0$ and $b > 0$, all large $m$ and all $\varepsilon$ in an
 interval $(0, \varepsilon_0)$, a bound
 $\mathbb{P}(\hat E \ge (1+\varepsilon)n^\ast) \le C\exp(-m\varepsilon^2/(2b))$
 holds along a sequence of loads tending to $\lambda_\infty$. Taking
 $\varepsilon = x/\sqrt m$ and letting $m \to \infty$, the proposition
 gives $\mathbb{P}(\mathcal N(0, \beta_f^2) \ge x) \le C\exp(-x^2/(2b))$ for
-every $x > 0$, which forces $b \ge \beta_f^2(\lambda_\infty)$. The
-coefficient of $\varepsilon^2$ in the exponent of Theorem~\ref{the:4}
-with $t = 1$ can therefore not be improved. Whether its prefactor can
-be replaced by a constant is a separate question
-(Remark~\ref{rem:prefactor}).
+every $x > 0$, and letting $x \to \infty$ forces
+$b \ge \beta_f^2(\lambda_\infty)$. So no bound with a bounded prefactor
+has a smaller constant than $\beta_f^2$ in its quadratic term.
+
+The same comparison applies to Theorem~\ref{the:4} with $t = 1$ and the
+window $w = \lceil 2\sqrt n\,\rceil - 1$, whose prefactor is at most
+$10/3$. For $\varepsilon = x/\sqrt m$ the deviation of the theorem
+satisfies $\sqrt m\,\varepsilon_w \to x - d$ with
+$d = 2F_2/(F_1\sqrt{\lambda_\infty})$, the dyadic sums being taken at
+$\lambda_\infty$. If the theorem held for this window with a constant
+$b < \beta_f^2(\lambda_\infty)$ in place of $\beta_f^2$, the limit would
+give
+$\mathbb{P}(\mathcal N(0, \beta_f^2) \ge x) \le \tfrac{10}{3}\exp(-(x-d)^2/(2b))$
+for every $x > d$, which is false for large $x$. So $\beta_f^2$ cannot
+be replaced by a smaller constant in the theorem. For the single point
+$w = 0$ the comparison says nothing, because the prefactor $e\sqrt n$
+grows with $m$ and the bound exceeds $1$ when $\varepsilon$ is of order
+$1/\sqrt m$; whether that prefactor can be replaced by a constant is the
+question of Remark~\ref{rem:prefactor}.
 
 (b) \emph{The centre.} The limit is centred at $n^\ast$. Since
 $n^\ast/n - 1 = -\omega_1/(1 + \omega_1)$ depends on the load and is
@@ -2754,8 +2772,19 @@ $(\mathbb{E}\,2^{-M_1})^2$.
 
 (d) \emph{Limits.} The proposition holds along a fixed load and says
 nothing about the rate of convergence, so it gives no bound for a given
-$m$, and it does not cover loads that tend to $0$ or to infinity with
-$m$.
+$m$. It does not extend to every sequence of loads that tends to $0$.
+If $n = o(\sqrt m)$, then with probability at least
+$1 - \binom n2/m \to 1$ no two items share a register. On that event
+$C_0 = m - n$ and $Z/m$ lies between $1 - \lambda$ and $1$, as does
+$\mathbb{E}\,2^{-M_1}$, and by the convexity of $\varphi$ and
+Lemma~\ref{lem:8}(b)
+\[0 \le \varphi(x_0) - \varphi(1 - \lambda) \le \tfrac12\lambda^2\varphi'(x_0) = \frac{H_2}{4x_0}.\]
+So $|D/m - T| \le \lambda + H_2/(4x_0)$, which is bounded, while
+$T = F_1/(2\lambda)$ is of order $1/\lambda$. Hence
+$\hat E/n^\ast - 1 = O(\lambda)$ on that event, and
+$\sqrt m\,(\hat E/n^\ast - 1) = O(n/\sqrt m)$ tends to $0$ in
+probability, although $\beta_f^2$ stays near $1/2$. With so few items
+the estimator is more accurate than the variance constant suggests.
 \end{remark}
 
 \begin{remark}[The prefactor]\label{rem:prefactor}
@@ -2983,8 +3012,11 @@ cardinality, with an explicit dependence of the linear term on the
 load?
 \item Proposition~\ref{pro:clt} shows that $\hat E$ is asymptotically
 normal with variance constant $\beta_f^2$ when $m \to \infty$ at a fixed
-load. Does this extend to loads that tend to $0$ or to infinity with
-$m$, and is there an explicit rate of convergence?
+load, and Remark~\ref{rem:cltnotes}(d) that this fails when
+$n = o(\sqrt m)$. For which sequences $n = n(m)$ is
+$\sqrt m\,(\hat E/n^\ast - 1)/\beta_f(n/m)$ asymptotically standard
+normal, and at what rate? For the number of empty registers alone the
+condition at small loads is $n^2/m \to \infty$~\cite[Example~3.1]{J01}.
 \item How much do the bounds for the raw estimator improve at moderate
 loads if the same regression adjustment is applied to the sum $Z$?
 \end{enumerate}
