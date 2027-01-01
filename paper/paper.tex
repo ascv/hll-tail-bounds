@@ -2612,16 +2612,17 @@ $1/\hat E_q - 1/\hat E = (D_q - D)/(\alpha_\infty m^2)$.
 
 \section{Ertl's estimator: limit theorems}\label{sec:limits}
 
-The bounds of Section~\ref{sec:ertl} hold for every $n$ and $m$. This
+Theorems~\ref{the:4} and~\ref{the:5} hold for every $n, m \ge 1$. This
 section describes the estimator in the limit of many registers. It
 contains two results. At a fixed load the error is asymptotically
-normal with the variance constant $\beta_f^2$, with convergence of
-moments (Proposition~\ref{pro:clt}). For loads that vary with $m$, the
-error is asymptotically normal exactly when $n^2/m \to \infty$
-(Proposition~\ref{pro:clt2}). These results
-show that $\beta_f^2$ is the right constant in the exponent of the
-overestimation bounds (Remark~\ref{rem:cltnotes}). They are not used in
-the proofs of the tail bounds, and unlike those bounds they give no
+normal with the variance constant $\beta_f^2$, and its mean and
+variance converge as well (Proposition~\ref{pro:clt}). For loads that
+vary with $m$, the error is asymptotically normal exactly when
+$n^2/m \to \infty$ (Proposition~\ref{pro:clt2}). The first result shows
+that no bound for overestimation with a bounded prefactor can have a
+constant smaller than $\beta_f^2$ in its exponent
+(Remark~\ref{rem:cltnotes}). The results of this section are not used
+in the proofs of the tail bounds, and unlike those bounds they give no
 guarantee for a given $m$.
 
 \begin{proposition}[Asymptotic normality at a fixed load]\label{pro:clt}
@@ -3081,9 +3082,14 @@ As explained in Section~\ref{sec:ertl}, the centre $n^\ast$ is not the mean
 of $\hat E$. In simulation $\hat E$ has a positive bias of relative order
 $1/m$: about $+0.1\%$ for $m = 1024$ and between $+0.8\%$ and $+1.7\%$ for
 $m = 64$, over the loads of Section~\ref{sec:numerics}. A bias of this size
-is small against the standard error $\beta_f/\sqrt m$. This agrees with
-Proposition~\ref{pro:clt}, which gives a relative bias of $o(m^{-1/2})$
-at a fixed load; its exact size is not analysed here.
+is small against the standard error $\beta_f/\sqrt m$. This is
+consistent with Proposition~\ref{pro:clt}, by which
+$\mathbb{E}[\hat E]/n^\ast - 1 = o(m^{-1/2})$ at a fixed load. The
+simulations measure the bias about $n$ and not about $n^\ast$; the two
+differ by the oscillation of Remark~\ref{rem:cltnotes}(b), which is at
+most $10^{-5}$ in relative size, far below the values above, but in
+general does not tend to $0$. The exact size of the bias is not
+analysed here.
 \end{remark}
 
 \section{Numerical evidence}\label{sec:numerics}
@@ -3226,7 +3232,7 @@ load?
 is asymptotically normal. At what rate does the distribution converge?
 An answer with explicit constants would be a bound of Berry--Esseen
 type. And does $m\operatorname{Var}(\hat E)/(n^\ast)^2$ divided by
-$\beta_f^2$ tend to $1$ for every sequence with $n \to \infty$? We
+$\beta_f^2$ tend to $1$ whenever $m \to \infty$ and $n \to \infty$? We
 expect so (Remark~\ref{rem:sparse}).
 \item How much do the bounds for the raw estimator improve at moderate
 loads if the same regression adjustment is applied to the sum $Z$?
