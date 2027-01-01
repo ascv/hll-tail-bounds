@@ -124,8 +124,9 @@ only polynomially. The Gaussian heuristic suggests
 $\delta \approx 2\exp(-m\varepsilon^2/(2\beta_\infty^2))$. A limit
 theorem can be proved when $m \to \infty$ at a fixed load $n/m$, with a
 variance constant that depends on the load
-(Proposition~\ref{pro:clt} and Remark~\ref{rem:cltnotes}), but a limit
-theorem by itself gives no explicit guarantee for finite $m$.
+(Proposition~\ref{pro:clt} and Remark~\ref{rem:cltnotes}), and more
+generally whenever $n^2/m \to \infty$ (Proposition~\ref{pro:clt2}), but
+a limit theorem by itself gives no explicit guarantee for finite $m$.
 
 Other algorithms for the same problem come with
 proved $(\varepsilon,\delta)$ guarantees. These are obtained by taking a
@@ -213,7 +214,9 @@ $m\operatorname{Var}(\hat E)/n^2$ for loads from $0.1$ to $1000$
 $n = 5m$ is about $0.94/\sqrt m$ and not $1.04/\sqrt m$. When $m \to \infty$ at a fixed
 load, $\hat E/n^\ast$ is asymptotically normal with variance
 $\beta_f^2/m$; this follows from a conditional limit theorem of
-Janson~\cite{J01} and is Proposition~\ref{pro:clt}.
+Janson~\cite{J01} and is Proposition~\ref{pro:clt}. More generally,
+$\hat E$ is asymptotically normal exactly when $n^2/m \to \infty$
+(Proposition~\ref{pro:clt2}).
 
 \paragraph{Further results.} Theorem~\ref{the:3} is a bound of the same
 kind for linear counting; it follows from known facts and is included
@@ -362,6 +365,8 @@ conditional limit theorems of Holst~\cite{H79} and Janson~\cite{J01},
 which treat sums of independent terms conditioned on the value of
 another sum and have the classical occupancy problem among their
 applications; we carry this out in Proposition~\ref{pro:clt}.
+Proposition~\ref{pro:clt2} shows that the normal limit holds for a
+sequence of sketches exactly when $n^2/m \to \infty$.
 Applications that need error control have
 therefore used the standard error together with inequalities of
 Chebyshev type, as in~\cite{BRV11}.
@@ -2772,19 +2777,205 @@ $(\mathbb{E}\,2^{-M_1})^2$.
 
 (d) \emph{Limits.} The proposition holds along a fixed load and says
 nothing about the rate of convergence, so it gives no bound for a given
-$m$. It does not extend to every sequence of loads that tends to $0$.
-If $n = o(\sqrt m)$, then with probability at least
-$1 - \binom n2/m \to 1$ no two items share a register. On that event
-$C_0 = m - n$ and $Z/m$ lies between $1 - \lambda$ and $1$, as does
-$\mathbb{E}\,2^{-M_1}$, and by the convexity of $\varphi$ and
-Lemma~\ref{lem:8}(b)
-\[0 \le \varphi(x_0) - \varphi(1 - \lambda) \le \tfrac12\lambda^2\varphi'(x_0) = \frac{H_2}{4x_0}.\]
+$m$. Loads that tend to $0$ or to infinity with $m$ are the subject of
+Proposition~\ref{pro:clt2}.
+\end{remark}
+
+At a fixed load the number of registers and the number of items grow
+together. The next proposition lets them grow at different rates and
+gives the exact condition for a normal limit: the number of pairs of
+items that share a register, which is about $n^2/(2m)$, must tend to
+infinity. Because the variance constant oscillates with the load
+(Section~\ref{sec:ertl}), the error is divided by $\beta_f$ at the load
+of each sketch.
+
+\begin{proposition}[Asymptotic normality: the condition on the load]\label{pro:clt2}
+Let $m \to \infty$ and let $n = n(m) \ge 1$ be arbitrary. In the model
+with $n$ items and ranks of unbounded size, with $n^\ast$ and $\beta_f$
+evaluated at the load $\lambda = n/m$ of each sketch,
+\[\frac{\sqrt m}{\beta_f}\Bigl(\frac{\hat E}{n^\ast} - 1\Bigr) \xrightarrow{\;d\;} \mathcal N(0, 1)
+\qquad\text{if and only if}\qquad \frac{n^2}{m} \longrightarrow \infty.\]
+\end{proposition}
+
+The proposition is about convergence in distribution only. Convergence
+of the variance is proved at a fixed load (Proposition~\ref{pro:clt})
+and is open otherwise.
+
+\begin{proof}
+Write $S = \sqrt m\,(\hat E/n^\ast - 1)/\beta_f$, $A = Z/m$ and
+$Q = C_0/m$, so that $\hat E/n^\ast = T/(A + \varphi(Q))$, and let
+$\mu_1 = \mathbb{E}\,2^{-M_1} = G_1/(2\lambda)$ be the mean of one weight
+in the Poisson model, so that $T = \mu_1 + \varphi(x_0)$. A sequence of
+random variables converges in distribution to a given limit as soon as
+every subsequence has a further subsequence that does, and every
+sequence of loads has a subsequence along which $\lambda$ tends to $0$,
+to a positive number or to infinity. It is therefore enough to treat
+these three cases, and a subsequence on which $n^2/m$ is bounded.
+
+We use two facts about the constants, which follow
+from~\eqref{eq:betaf}:
+\begin{equation}\label{eq:betalimits}
+\beta_f^2 = \frac{F_2^2}{2F_1^2} + o(1) \quad (\lambda \to 0), \qquad
+\beta_f^2 = \frac{3F_2 - F_1^2}{F_1^2} + o(1) \quad (\lambda \to \infty).
+\end{equation}
+As $\lambda \to 0$ we have $G_1 \le 2\lambda$,
+$G_2 \le \tfrac43\lambda^2$ and $1 - G_1/(2\lambda) \le \lambda$, so
+the first, second and fourth terms of~\eqref{eq:betaf} vanish, while
+\[\frac{H_2^2\,(e^\lambda - 1)}{\lambda^2} - \frac{F_2^2}{\lambda}
+= \frac{H_2^2\,(e^\lambda - 1 - \lambda)}{\lambda^2} - \frac{G_2\,(F_2 + H_2)}{\lambda} = \tfrac12F_2^2 + o(1),\]
+because $H_2 = F_2 - G_2$. As $\lambda \to \infty$ we have
+$H_1 = O(\lambda e^{-2\lambda})$ and $H_2 = O(\lambda^2e^{-2\lambda})$,
+so every term that contains $H_2$ vanishes, as does $F_2^2/\lambda$,
+and $3G_2 - G_1^2 = 3F_2 - F_1^2 + o(1)$. By Lemma~\ref{lem:5} both
+leading terms in~\eqref{eq:betalimits} lie between two positive
+constants.
+
+\emph{Case 1: $n^2/m$ bounded along a subsequence; no normal limit.}
+Let $n \le K\sqrt m$ along the subsequence, so that
+$\lambda \le K/\sqrt m \to 0$. The probability that no two items share
+a register is $\prod_{i<n}(1 - i/m) \ge e^{-n^2/m} \ge e^{-K^2}$ for
+large $m$. On that event $C_0 = m - n$ and
+$Z = m - n + \sum_{i \le n}2^{-R_i}$, so $A$ lies between $1 - \lambda$
+and $1 - \lambda/2$, and $D/m = A + \varphi(1 - \lambda)$ lies in an
+interval of length $\lambda/2$ that is not random. The mean $\mu_1$ lies
+between $x_0 \ge 1 - \lambda$ and $1$, and by the convexity of $\varphi$
+and Lemma~\ref{lem:8}(b)
+\[0 \le \varphi(x_0) - \varphi(1 - \lambda) \le \varphi'(x_0)\,(x_0 - 1 + \lambda) \le \tfrac12\lambda^2\varphi'(x_0) = \frac{H_2}{4x_0}.\]
 So $|D/m - T| \le \lambda + H_2/(4x_0)$, which is bounded, while
-$T = F_1/(2\lambda)$ is of order $1/\lambda$. Hence
-$\hat E/n^\ast - 1 = O(\lambda)$ on that event, and
-$\sqrt m\,(\hat E/n^\ast - 1) = O(n/\sqrt m)$ tends to $0$ in
-probability, although $\beta_f^2$ stays near $1/2$. With so few items
-the estimator is more accurate than the variance constant suggests.
+$T = F_1/(2\lambda)$ is of order $1/\lambda$. Hence on that event
+$\hat E/n^\ast = T/(D/m)$ is within $O(\lambda)$ of $1$ and lies in an
+interval of length $O(\lambda^2)$ that is not random. So $S$ lies in an
+interval $I_m$ that is contained in a fixed bounded interval, because
+$\sqrt m\,\lambda \le K$, and whose length
+$O(\sqrt m\,\lambda^2) = O(m^{-1/2})$ tends to $0$. Along a further
+subsequence the intervals $I_m$ shrink to a point $y$, and then
+$\mathbb{P}(|S - y| \le \delta) \ge e^{-K^2}$ for every $\delta > 0$ and
+all large $m$. A standard normal variable gives the interval
+$[y - \delta, y + \delta]$ a probability below $\delta$, so for
+$\delta < e^{-K^2}$ this rules out convergence of $S$ to
+$\mathcal N(0, 1)$.
+
+\emph{Case 2: $\lambda \to \lambda_\infty \in (0, \infty)$.} Here
+$n^2/m = \lambda^2m \to \infty$. By Proposition~\ref{pro:clt},
+$\sqrt m\,(\hat E/n^\ast - 1)$ converges to
+$\mathcal N(0, \beta_f^2(\lambda_\infty))$, and
+$\beta_f(\lambda) \to \beta_f(\lambda_\infty) > 0$ because $\beta_f$ is
+continuous.
+
+\emph{Case 3: $\lambda \to 0$ and $n^2/m \to \infty$.} The randomness
+now comes from the number of empty registers. Let
+\[\tau^2 = x_0 - (1 + \lambda)x_0^2 = \tfrac12\lambda^2 + O(\lambda^3),\]
+the residual variance of the regression of $\mathbf 1\{N_1 = 0\}$ on
+$N_1$ in the Poisson model. By the classical limit theorem for the
+occupancy problem in the form of~\cite[Example~3.1]{J01}, which applies
+when $n/m \to 0$ and $n^2/m \to \infty$,
+\[\Gamma = \frac{\sqrt m\,(Q - x_0)}{\tau} \xrightarrow{\;d\;} \mathcal N(0, 1).\]
+(There Theorem~2.1 of~\cite{J01} is applied to
+$\mathbf 1\{N_1 = 0\} + N_1 - 1$, whose sum over the registers is
+$C_0 + n - m$; subtracting its mean in the Poisson model leaves
+$C_0 - mx_0$.)
+
+The sum $Z$ contributes nothing in the limit. By negative association
+(Lemma~\ref{lem:1}) the variance of $Z$ is at most the sum of the
+variances of the weights, so $\operatorname{Var}(A) \le 1/(4m)$. By
+Lemma~\ref{lem:2} and Lemma~\ref{lem:8}(a), and
+$0 \le e^{-na} - (1 - a)^n \le na^2$ for $0 \le a \le \tfrac12$,
+\[|\mathbb{E}A - \mu_1| \le \tfrac12\sum_{k\ge0}2^{-k}\,\frac{n\,4^{-k}}{m^2} \le \frac{\lambda}{m}.\]
+Hence $\sqrt m\,(A - \mu_1)$ is bounded in probability, and
+$\sqrt m\,(A - \mu_1)/T \to 0$ in probability because
+$1/T = 2\lambda/F_1 \to 0$.
+
+For the correction we expand $\varphi$ about $x_0$. The number of
+occupied registers $m - C_0$ is at most $n$, and its mean is at least
+$n - \binom n2/m$, so with probability tending to $1$ it is at least
+$n/2$; then $1 - Q$ lies between $\lambda/2$ and $\lambda$, as
+$1 - x_0$ does. For $b$ in that range put $v = -\ln b \ge \lambda/2$.
+Then, by Lemma~\ref{lem:5} for $F_3$,
+\[b^2\varphi''(b) = \sum_{k\ge1}2^{k-1}\,2^k(2^k - 1)\,b^{2^k} \le \frac{1}{2v^3}\sum_{k\ge1}(v2^k)^3e^{-v2^k} \le \frac{F_3(v)}{2v^3} \le \frac{12}{\lambda^3},\]
+so $\varphi'' = O(\lambda^{-3})$ there. Since
+$Q - x_0 = \tau\Gamma/\sqrt m$ and $\tau = O(\lambda)$, Taylor's formula
+gives
+\[\varphi(Q) - \varphi(x_0) = \varphi'(x_0)\,\frac{\tau\,\Gamma}{\sqrt m} + \rho,
+\qquad \rho = O\bigl(\lambda^{-3}\bigr)\,\frac{\tau^2\Gamma^2}{m},\]
+and $\sqrt m\,\rho/T$ is of order $\Gamma^2/\sqrt m$, which tends to $0$
+in probability. Together,
+\[\sqrt m\,\Bigl(\frac{D}{mT} - 1\Bigr) = \frac{\varphi'(x_0)\,\tau}{T}\,\Gamma + o_p(1),\]
+where $o_p(1)$ denotes a quantity that tends to $0$ in probability.
+By Lemma~\ref{lem:8}(b),
+$\varphi'(x_0)\tau/T = H_2\,\tau/(\lambda F_1x_0)$, which is
+$F_2/(\sqrt2\,F_1) + o(1)$ because $H_2 = F_2 - G_2$ and
+$G_2 \le \tfrac43\lambda^2$. By~\eqref{eq:betalimits} this is
+$\beta_f + o(1)$, and $\beta_f$ is bounded away from $0$. So
+$\sqrt m\,(D/(mT) - 1)/\beta_f$ converges to $\mathcal N(0, 1)$. In
+particular $D/(mT) \to 1$ in probability, and since
+$\hat E/n^\ast - 1 = -(D/(mT) - 1)\big/(D/(mT))$, the variable $S$
+converges to $\mathcal N(0, 1)$ as well.
+
+\emph{Case 4: $\lambda \to \infty$.} We first prove the limit in the
+Poisson model and then pass to $n$ items by monotonicity. In the Poisson
+model with mean $\lambda$ per register, where $\lambda \to \infty$ and
+$\hat E = 0$ for an empty sketch, the weights $2^{-M_j}$ are
+independent. By Lemma~\ref{lem:8}(a) the variable $\lambda 2^{-M_1}$ has
+variance $(3G_2 - G_1^2)/4$, which tends to the positive quantity
+$(3F_2 - F_1^2)/4$ up to $o(1)$, and a third moment of at most $6$. By
+Lyapunov's central limit theorem,
+$\sqrt m\,(A - \mu_1)/\sigma_1 \to \mathcal N(0, 1)$ with
+$\sigma_1^2 = \operatorname{Var}(2^{-M_1})$. The fraction $Q$ of empty
+registers has mean $x_0 = e^{-\lambda}$ and variance at most $x_0/m$,
+and $\varphi'$ is bounded on $[0, \tfrac12]$, so
+$\sqrt m\,(\varphi(Q) - \varphi(x_0))/T$ is of order
+$\lambda e^{-\lambda/2}$ in probability and tends to $0$. Hence
+$\sqrt m\,(D/(mT) - 1) = (\sigma_1/T)\,\sqrt m\,(A - \mu_1)/\sigma_1 + o_p(1)$,
+and $\sigma_1^2/T^2 = (3G_2 - G_1^2)/F_1^2 = \beta_f^2 + o(1)$
+by~\eqref{eq:betalimits}. As in Case 3 it follows that
+\begin{equation}\label{eq:poissonclt}
+\frac{\sqrt m}{\beta_f}\Bigl(\frac{\hat E}{n^\ast} - 1\Bigr) \xrightarrow{\;d\;} \mathcal N(0, 1)
+\qquad\text{in the Poisson model, when } \lambda \to \infty.
+\end{equation}
+
+Now let the items arrive one by one and let $\hat E_k$ be the estimate
+after $k$ items. It is nondecreasing in $k$, because $Z$ and $C_0$ can
+only decrease when an item is added. Let $N_-$ and $N_+$ be Poisson
+variables with means $n_\pm = n \pm \sqrt n\,\lambda^{1/4}$, independent
+of the items; $n_- > 0$ because $\lambda \le n < n^2$. By Chebyshev's
+inequality
+$\mathbb{P}(N_- > n) + \mathbb{P}(N_+ < n) \le 3\lambda^{-1/2} \to 0$, and
+otherwise
+\[\hat E_{N_-} \le \hat E_n \le \hat E_{N_+}.\]
+The sketch of the first $N_\pm$ items is the Poisson model with the
+load $\lambda_\pm = n_\pm/m$, which tends to infinity,
+so~\eqref{eq:poissonclt} applies to $\hat E_{N_\pm}$ with the centre and
+the variance constant at the load $\lambda_\pm$. These may be replaced
+by the ones at the load $\lambda$. For the centre,
+$n^\ast = \alpha_\infty m/T$ and
+$\lambda\,\mathrm{d}(\ln T)/\mathrm{d}\lambda = -F_2/F_1$, which is bounded,
+so
+\[\sqrt m\,\Bigl|\ln\frac{T(\lambda_\pm)}{T(\lambda)}\Bigr| = O\Bigl(\sqrt m\,\frac{\lambda^{1/4}}{\sqrt n}\Bigr) = O\bigl(\lambda^{-1/4}\bigr) \longrightarrow 0.\]
+For the variance constant, the leading term in~\eqref{eq:betalimits} is
+a continuous function of $\log_2\lambda$ with period $1$ (as $F_1$ and
+$F_2$ are), hence uniformly continuous, and
+$\log_2(\lambda_\pm/\lambda) \to 0$; so
+$\beta_f(\lambda_\pm)/\beta_f(\lambda) \to 1$. Therefore
+$\sqrt m\,(\hat E_{N_\pm}/n^\ast - 1)/\beta_f$, with $n^\ast$ and
+$\beta_f$ at the load $\lambda$, converges to $\mathcal N(0, 1)$ for
+both signs. The distribution function of $S$ lies between those of
+these two variables up to $3\lambda^{-1/2}$, so $S$ converges to
+$\mathcal N(0, 1)$.
+\end{proof}
+
+\begin{remark}[Very few items]\label{rem:sparse}
+When $n = o(\sqrt m)$, Case 1 of the proof shows more: with probability
+tending to $1$ no two items share a register, and then
+$\sqrt m\,(\hat E/n^\ast - 1) = O(n/\sqrt m)$. So the typical normalised
+error tends to $0$, and every fixed quantile of its absolute value does.
+This does not mean that the variance is smaller than $\beta_f^2/m$. Two
+items share a register with probability about $n^2/(2m)$. The sketch
+then has one more empty register, and $\hat E/n^\ast$ falls by about
+$F_2/(F_1n)$, which is large on the scale $1/\sqrt m$. These rare events
+alone contribute about $\tfrac12(F_2/F_1)^2/m$ to the variance of
+$\hat E/n^\ast$ when $n$ is large, and that is $\beta_f^2/m$ to first
+order. The error is then small most of the time and occasionally
+large, which is not what a normal approximation describes.
 \end{remark}
 
 \begin{remark}[The prefactor]\label{rem:prefactor}
@@ -3010,13 +3201,11 @@ by a constant while keeping the variance constant $\beta_f^2$?
 \item Is there a closed-form bound for underestimation at every
 cardinality, with an explicit dependence of the linear term on the
 load?
-\item Proposition~\ref{pro:clt} shows that $\hat E$ is asymptotically
-normal with variance constant $\beta_f^2$ when $m \to \infty$ at a fixed
-load, and Remark~\ref{rem:cltnotes}(d) that this fails when
-$n = o(\sqrt m)$. For which sequences $n = n(m)$ is
-$\sqrt m\,(\hat E/n^\ast - 1)/\beta_f(n/m)$ asymptotically standard
-normal, and at what rate? For the number of empty registers alone the
-condition at small loads is $n^2/m \to \infty$~\cite[Example~3.1]{J01}.
+\item Propositions~\ref{pro:clt} and~\ref{pro:clt2} show that $\hat E$
+is asymptotically normal with variance constant $\beta_f^2$ exactly when
+$n^2/m \to \infty$. At what rate does the distribution converge, and
+does $m\operatorname{Var}(\hat E)/(n^\ast)^2$ divided by $\beta_f^2$
+tend to $1$ when the load tends to $0$ or to infinity?
 \item How much do the bounds for the raw estimator improve at moderate
 loads if the same regression adjustment is applied to the sum $Z$?
 \end{enumerate}
