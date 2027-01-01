@@ -9,7 +9,7 @@
 \usepackage{array}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{microtype}
-\usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black,pdfusetitle]{hyperref}
 
 \newtheorem{theorem}{Theorem}
 \newtheorem{lemma}{Lemma}
@@ -24,6 +24,14 @@
 \title{Explicit tail bounds for HyperLogLog}
 \author{Joshua Andersen}
 \date{31 December 2026}
+% Title and author of the PDF's metadata come from \title and \author
+% (option pdfusetitle).
+\hypersetup{
+  pdfsubject={Tail bounds for HyperLogLog cardinality estimation},
+  pdfkeywords={HyperLogLog, cardinality estimation, count-distinct
+    problem, tail bounds, concentration inequalities, negative
+    association, streaming algorithms, probabilistic data structures}
+}
 
 \begin{document}
 \maketitle
