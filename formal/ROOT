@@ -1,0 +1,14 @@
+session HLL_Tail_Bounds = Negative_Association +
+  description "Explicit tail bounds for HyperLogLog: the raw estimator (Theorems 1 and 2, Lemmas 5 and 6, Corollaries 1 and 2 of the paper)."
+  options [timeout = 3600]
+  sessions
+    "HOL-Decision_Procs"
+  theories
+    HLL_Analytic
+    HLL_Model
+    HLL_Raw
+    HLL_Dyadic
+    HLL_Corollaries
+    HLL_Lemma5_Numeric
+    HLL_Lemma5
+    HLL_Main
