@@ -123,10 +123,12 @@ suggests $\delta \approx \beta_\infty^2/(m\varepsilon^2)$, which decays
 only polynomially. The Gaussian heuristic suggests
 $\delta \approx 2\exp(-m\varepsilon^2/(2\beta_\infty^2))$. A limit
 theorem can be proved when $m \to \infty$ at a fixed load $n/m$, with a
-variance constant that depends on the load
-(Proposition~\ref{pro:clt} and Remark~\ref{rem:cltnotes}), and more
-generally whenever $n^2/m \to \infty$ (Proposition~\ref{pro:clt2}), but
-a limit theorem by itself gives no explicit guarantee for finite $m$.
+variance constant that depends on the load: see
+Remark~\ref{rem:cltnotes}(c) for the raw estimator and
+Proposition~\ref{pro:clt} for Ertl's estimator, for which
+Proposition~\ref{pro:clt2} extends it to every sequence with
+$n^2/m \to \infty$. But a limit theorem by itself gives no explicit
+guarantee for finite $m$.
 
 Other algorithms for the same problem come with
 proved $(\varepsilon,\delta)$ guarantees. These are obtained by taking a
@@ -364,7 +366,9 @@ stated for HyperLogLog itself. At a fixed load one follows from the
 conditional limit theorems of Holst~\cite{H79} and Janson~\cite{J01},
 which treat sums of independent terms conditioned on the value of
 another sum and have the classical occupancy problem among their
-applications; we carry this out in Proposition~\ref{pro:clt}.
+applications; we carry this out for Ertl's estimator in
+Proposition~\ref{pro:clt}, and Remark~\ref{rem:cltnotes}(c) notes the
+same for the raw estimator. For Ertl's estimator,
 Proposition~\ref{pro:clt2} shows that the normal limit holds for a
 sequence of sketches exactly when $n^2/m \to \infty$.
 Applications that need error control have
@@ -420,8 +424,9 @@ up to constants that those theorems do not specify.
 The paper has two halves. Section~\ref{sec:model} states the results for the raw estimator and
 Sections~\ref{sec:na}--\ref{sec:lc} prove them; Section~\ref{sec:remarks1}
 discusses them. Section~\ref{sec:ertl} states the results for Ertl's
-estimator, Sections~\ref{sec:poisson}--\ref{sec:finite} prove them and
-Section~\ref{sec:remarks2} discusses them. Section~\ref{sec:numerics}
+estimator, Sections~\ref{sec:poisson}--\ref{sec:finite} prove them,
+Section~\ref{sec:limits} gives limit theorems for many registers and
+Section~\ref{sec:remarks2} discusses the results. Section~\ref{sec:numerics}
 reports numerical checks of the inequalities at selected parameters and
 comparisons with simulation. The proof of Lemma~\ref{lem:9} uses a computation in interval
 arithmetic, which gives rigorous bounds, to control two constants on two
@@ -2605,31 +2610,19 @@ $|D_q - D| \le C'2^{-(q+1)} \le m2^{-(q+1)}$, and
 $1/\hat E_q - 1/\hat E = (D_q - D)/(\alpha_\infty m^2)$.
 \end{proof}
 
-\section{Discussion of the results for Ertl's estimator}\label{sec:remarks2}
+\section{Ertl's estimator: limit theorems}\label{sec:limits}
 
-This section discusses the variance constant, with a limit theorem
-that identifies it, and the
-prefactor of the overestimation bounds, the obstruction to sub-Gaussian
-bounds for underestimation, the choice of the chord, and the bias of
-the estimator.
-
-\begin{remark}[The constant $\beta_f^2$]\label{rem:betaf}
-If $\varepsilon = x/\sqrt m$ with $x$ fixed and $m \to \infty$ at fixed
-$\lambda$, the exponent of Theorem~\ref{the:4} with $t = 1$ and $w = 0$ tends
-to $x^2/(2\beta_f^2)$. (For that range of $\varepsilon$ the bound itself is
-above $1$, because of its prefactor.) Proposition~\ref{pro:clt} below
-shows that $\beta_f^2$ is the variance constant of the normal limit of
-$\hat E$ at a fixed load, and Remark~\ref{rem:cltnotes}(a) deduces that
-no bound with a bounded prefactor can have a smaller constant in its
-quadratic term. The simulations agree when $m$ is large: with
-$m = 1024$ and about $200\,000$ sketches per load,
-$m\operatorname{Var}(\hat E)/n^2$ is within about $1\%$ of $\beta_f^2$ for
-loads from $0.1$ to $1000$ (Figure~\ref{fig:ertlvar}); at $n = 5m$ it is
-$0.884$ against $\beta_f^2 = 0.881$, a standard error about $10\%$ below
-the familiar $1.04/\sqrt m$. The agreement deteriorates for small numbers
-of registers and for very small cardinalities: with $m = 64$ the
-simulated value differs from $\beta_f^2$ by up to a third.
-\end{remark}
+The bounds of Section~\ref{sec:ertl} hold for every $n$ and $m$. This
+section describes the estimator in the limit of many registers. It
+contains two results. At a fixed load the error is asymptotically
+normal with the variance constant $\beta_f^2$, with convergence of
+moments (Proposition~\ref{pro:clt}). For loads that vary with $m$, the
+error is asymptotically normal exactly when $n^2/m \to \infty$
+(Proposition~\ref{pro:clt2}). These results
+show that $\beta_f^2$ is the right constant in the exponent of the
+overestimation bounds (Remark~\ref{rem:cltnotes}). They are not used in
+the proofs of the tail bounds, and unlike those bounds they give no
+guarantee for a given $m$.
 
 \begin{proposition}[Asymptotic normality at a fixed load]\label{pro:clt}
 Let $m \to \infty$ and let $n = n(m)$ be such that
@@ -2783,8 +2776,8 @@ Proposition~\ref{pro:clt2}.
 
 At a fixed load the number of registers and the number of items grow
 together. The next proposition lets them grow at different rates and
-gives the exact condition for a normal limit: the number of pairs of
-items that share a register, which is about $n^2/(2m)$, must tend to
+gives the exact condition for a normal limit: the expected number of
+pairs of items that share a register, $\binom n2/m$, must tend to
 infinity. Because the variance constant oscillates with the load
 (Section~\ref{sec:ertl}), the error is divided by $\beta_f$ at the load
 of each sketch.
@@ -2798,8 +2791,9 @@ evaluated at the load $\lambda = n/m$ of each sketch,
 \end{proposition}
 
 The proposition is about convergence in distribution only. Convergence
-of the variance is proved at a fixed load (Proposition~\ref{pro:clt})
-and is open otherwise.
+of the variance is proved at a fixed load (Proposition~\ref{pro:clt});
+for other loads see Remark~\ref{rem:sparse} and the open questions of
+Section~\ref{sec:conclusion}.
 
 \begin{proof}
 Write $S = \sqrt m\,(\hat E/n^\ast - 1)/\beta_f$, $A = Z/m$ and
@@ -2964,18 +2958,44 @@ $\mathcal N(0, 1)$.
 \end{proof}
 
 \begin{remark}[Very few items]\label{rem:sparse}
-When $n = o(\sqrt m)$, Case 1 of the proof shows more: with probability
-tending to $1$ no two items share a register, and then
-$\sqrt m\,(\hat E/n^\ast - 1) = O(n/\sqrt m)$. So the typical normalised
-error tends to $0$, and every fixed quantile of its absolute value does.
-This does not mean that the variance is smaller than $\beta_f^2/m$. Two
-items share a register with probability about $n^2/(2m)$. The sketch
-then has one more empty register, and $\hat E/n^\ast$ falls by about
-$F_2/(F_1n)$, which is large on the scale $1/\sqrt m$. These rare events
-alone contribute about $\tfrac12(F_2/F_1)^2/m$ to the variance of
-$\hat E/n^\ast$ when $n$ is large, and that is $\beta_f^2/m$ to first
-order. The error is then small most of the time and occasionally
-large, which is not what a normal approximation describes.
+When $n \to \infty$ but $n = o(\sqrt m)$, the error is small most of the
+time and occasionally large. With probability tending to $1$ no two
+items share a register, and then
+$\sqrt m\,(\hat E/n^\ast - 1) = O(n/\sqrt m)$ by Case 1 of the proof; so
+every fixed quantile of the absolute normalised error tends to $0$. This
+does not mean that the variance is smaller than $\beta_f^2/m$. The
+probability that exactly one pair of items shares a register is
+asymptotic to $\binom n2/m$. The sketch then has one more empty
+register and $\hat E/n^\ast$ falls by about $F_2/(F_1n)$, which is large
+on the scale $1/\sqrt m$. These rare events alone contribute about
+$\tfrac12(F_2/F_1)^2/m$ to the variance of $\hat E/n^\ast$, which is
+$\beta_f^2/m$ to first order. We do not prove that the variance
+converges in this range.
+\end{remark}
+
+\section{Discussion of the results for Ertl's estimator}\label{sec:remarks2}
+
+The remarks in this section discuss the variance constant and the
+prefactor of the overestimation bounds, the obstruction to sub-Gaussian
+bounds for underestimation, the choice of the chord, and the bias of
+the estimator.
+
+\begin{remark}[The constant $\beta_f^2$]\label{rem:betaf}
+If $\varepsilon = x/\sqrt m$ with $x$ fixed and $m \to \infty$ at fixed
+$\lambda$, the exponent of Theorem~\ref{the:4} with $t = 1$ and $w = 0$ tends
+to $x^2/(2\beta_f^2)$. (For that range of $\varepsilon$ the bound itself is
+above $1$, because of its prefactor.) Proposition~\ref{pro:clt}
+shows that $\beta_f^2$ is the variance constant of the normal limit of
+$\hat E$ at a fixed load, and Remark~\ref{rem:cltnotes}(a) deduces that
+no bound with a bounded prefactor can have a smaller constant in its
+quadratic term. The simulations agree when $m$ is large: with
+$m = 1024$ and about $200\,000$ sketches per load,
+$m\operatorname{Var}(\hat E)/n^2$ is within about $1\%$ of $\beta_f^2$ for
+loads from $0.1$ to $1000$ (Figure~\ref{fig:ertlvar}); at $n = 5m$ it is
+$0.884$ against $\beta_f^2 = 0.881$, a standard error about $10\%$ below
+the familiar $1.04/\sqrt m$. The agreement deteriorates for small numbers
+of registers and for very small cardinalities: with $m = 64$ the
+simulated value differs from $\beta_f^2$ by up to a third.
 \end{remark}
 
 \begin{remark}[The prefactor]\label{rem:prefactor}
@@ -3061,8 +3081,9 @@ As explained in Section~\ref{sec:ertl}, the centre $n^\ast$ is not the mean
 of $\hat E$. In simulation $\hat E$ has a positive bias of relative order
 $1/m$: about $+0.1\%$ for $m = 1024$ and between $+0.8\%$ and $+1.7\%$ for
 $m = 64$, over the loads of Section~\ref{sec:numerics}. A bias of this size
-is small against the standard error $\beta_f/\sqrt m$ and is not analysed
-here.
+is small against the standard error $\beta_f/\sqrt m$. This agrees with
+Proposition~\ref{pro:clt}, which gives a relative bias of $o(m^{-1/2})$
+at a fixed load; its exact size is not analysed here.
 \end{remark}
 
 \section{Numerical evidence}\label{sec:numerics}
@@ -3201,11 +3222,12 @@ by a constant while keeping the variance constant $\beta_f^2$?
 \item Is there a closed-form bound for underestimation at every
 cardinality, with an explicit dependence of the linear term on the
 load?
-\item Propositions~\ref{pro:clt} and~\ref{pro:clt2} show that $\hat E$
-is asymptotically normal with variance constant $\beta_f^2$ exactly when
-$n^2/m \to \infty$. At what rate does the distribution converge, and
-does $m\operatorname{Var}(\hat E)/(n^\ast)^2$ divided by $\beta_f^2$
-tend to $1$ when the load tends to $0$ or to infinity?
+\item Propositions~\ref{pro:clt} and~\ref{pro:clt2} say when $\hat E$
+is asymptotically normal. At what rate does the distribution converge?
+An answer with explicit constants would be a bound of Berry--Esseen
+type. And does $m\operatorname{Var}(\hat E)/(n^\ast)^2$ divided by
+$\beta_f^2$ tend to $1$ for every sequence with $n \to \infty$? We
+expect so (Remark~\ref{rem:sparse}).
 \item How much do the bounds for the raw estimator improve at moderate
 loads if the same regression adjustment is applied to the sum $Z$?
 \end{enumerate}
