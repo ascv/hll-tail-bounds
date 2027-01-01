@@ -1,0 +1,44 @@
+# Publishes the landing page and the paper to GitHub Pages:
+#   https://ascv.github.io/hll-tail-bounds/            site/index.html
+#   https://ascv.github.io/hll-tail-bounds/paper.pdf   paper/paper.pdf
+# Only these two files are published. They must stay in one directory,
+# because Google Scholar requires the PDF named by citation_pdf_url to
+# be in the same directory as the page that names it.
+name: Publish the landing page and the paper
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - paper/paper.pdf
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp site/index.html paper/paper.pdf _site/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5

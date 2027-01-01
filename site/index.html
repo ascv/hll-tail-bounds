@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explicit tail bounds for HyperLogLog</title>
+<meta name="description" content="Explicit, non-asymptotic bounds on the probability of a large relative error of HyperLogLog, for the raw estimator and Ertl's improved estimator.">
+<meta name="author" content="Joshua Andersen">
+<link rel="canonical" href="https://ascv.github.io/hll-tail-bounds/">
+
+<!-- Read by Google Scholar. The title, author and date must match
+     paper/paper.tex, and the PDF must stay in this page's directory. -->
+<meta name="citation_title" content="Explicit tail bounds for HyperLogLog">
+<meta name="citation_author" content="Andersen, Joshua">
+<meta name="citation_publication_date" content="2026/12/31">
+<meta name="citation_pdf_url" content="https://ascv.github.io/hll-tail-bounds/paper.pdf">
+
+<meta property="og:type" content="article">
+<meta property="og:title" content="Explicit tail bounds for HyperLogLog">
+<meta property="og:description" content="Explicit, non-asymptotic bounds on the probability of a large relative error of HyperLogLog, for the raw estimator and Ertl's improved estimator.">
+<meta property="og:url" content="https://ascv.github.io/hll-tail-bounds/">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "headline": "Explicit tail bounds for HyperLogLog",
+  "author": {"@type": "Person", "name": "Joshua Andersen"},
+  "datePublished": "2026-12-31",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "url": "https://ascv.github.io/hll-tail-bounds/",
+  "encoding": {
+    "@type": "MediaObject",
+    "encodingFormat": "application/pdf",
+    "contentUrl": "https://ascv.github.io/hll-tail-bounds/paper.pdf"
+  },
+  "keywords": "HyperLogLog, cardinality estimation, count-distinct problem, tail bounds, concentration inequalities, negative association, streaming algorithms, probabilistic data structures"
+}
+</script>
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: #1b1b1b;
+    --muted: #5a5a5a;
+    --page: #fdfdfb;
+    --rule: #d9d9d4;
+    --link: #1a1a80;
+    --box: #f3f3ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text: #e6e6e1;
+      --muted: #a3a39d;
+      --page: #16171a;
+      --rule: #3a3b40;
+      --link: #a9b4ff;
+      --box: #1f2024;
+    }
+  }
+  html { background: var(--page); color: var(--text); }
+  body {
+    font-family: Charter, "Bitstream Charter", "Iowan Old Style",
+      "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    max-width: 41rem;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 3rem;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.2;
+    font-weight: 600;
+    margin: 0 0 0.5rem;
+    text-wrap: balance;
+  }
+  .byline { margin: 0; color: var(--muted); }
+  .links {
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+  a { color: var(--link); text-underline-offset: 0.15em; }
+  .links a { font-weight: 600; }
+  h2 {
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 2rem 0 0.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+  }
+  p { margin: 0 0 0.9rem; }
+  var { font-style: italic; }
+  .math { white-space: nowrap; }
+  sup { line-height: 0; font-size: 0.7em; }
+  pre {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    background: var(--box);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+    margin: 0;
+  }
+  footer {
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  footer p { margin: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Explicit tail bounds for HyperLogLog</h1>
+  <p class="byline">Joshua Andersen, <time datetime="2026-12-31">31 December 2026</time></p>
+  <ul class="links">
+    <li><a href="paper.pdf">Paper (PDF)</a></li>
+    <li><a href="https://github.com/ascv/hll-tail-bounds">Code and data</a></li>
+  </ul>
+</header>
+
+<main>
+  <section>
+    <h2>Abstract</h2>
+    <p>HyperLogLog estimates the number <var>n</var> of distinct items in a
+    stream using <var>m</var> small registers. Its familiar relative standard
+    error is about 1.04/√<var>m</var>, but a standard error alone says little
+    about the probability of a large estimation error. We prove explicit,
+    non-asymptotic bounds on the probability that the estimate differs from
+    <var>n</var> by more than a given fraction, for two estimators under an
+    ideal hash model.</p>
+
+    <p>For the raw estimator of Flajolet et al. we obtain Bernstein-type
+    bounds from the negative association of the registers. At large loads
+    <var>n</var>/<var>m</var> the quadratic term of the exponent has
+    approximately the rate suggested by the classical variance calculation.
+    With the usual normalising constants,
+    <span class="math"><var>m</var> = 2<sup><var>p</var></sup> ≥ 64</span> and
+    <span class="math"><var>n</var> ≥ 5<var>m</var></span>, the bound is a closed formula: for example,
+    <span class="math"><var>m</var> = 8192</span> registers guarantee a relative error below 5% with
+    probability at least 99%. At small loads the raw estimate concentrates
+    about a value far from <var>n</var>.</p>
+
+    <p>Ertl's improved estimator corrects this using the number of empty
+    registers, and our bounds for it are centred at a point
+    <var>n</var><sup>∗</sup> within a relative 10<sup>−5</sup> of
+    <var>n</var> at every load. We bound overestimation by an explicit formula
+    for all <var>n</var> and <var>m</var>. The general bound for
+    underestimation is evaluated numerically, and for
+    <span class="math"><var>n</var> ≥ 8<var>m</var></span> there is a closed two-sided form about
+    <var>n</var>, by which 6354 registers suffice in the example above. For
+    overestimation we replace the corrected denominator by a sum over the
+    registers. In a model with independent registers and a Poisson number of
+    items, we subtract the component of this sum that is explained by linear
+    regression on the number of items, and then condition on that number. The
+    resulting variance constant is also the variance of the normal limit at a
+    fixed load. After centring and scaling at the current load, Ertl's
+    estimator is asymptotically standard normal as <span class="math"><var>m</var> → ∞</span> exactly
+    when <span class="math"><var>n</var><sup>2</sup>/<var>m</var> → ∞</span>.</p>
+  </section>
+
+  <section>
+    <h2>Cite</h2>
+<pre>@misc{andersen2026explicit,
+  author       = {Andersen, Joshua},
+  title        = {Explicit tail bounds for {HyperLogLog}},
+  year         = {2026},
+  month        = dec,
+  note         = {Manuscript},
+  howpublished = {\url{https://github.com/ascv/hll-tail-bounds}}
+}</pre>
+  </section>
+</main>
+
+<footer>
+  <p>The paper is under
+  <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The
+  code is under the MIT license.</p>
+</footer>
+
+</body>
+</html>
