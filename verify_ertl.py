@@ -17,6 +17,7 @@ import argparse
 import itertools
 import math
 import sys
+import warnings
 
 from fractions import Fraction
 
@@ -283,6 +284,13 @@ def check_regressions() -> None:
     v = [he.under_bound_best(0.1, 2**e, 1024) for e in (1022, 1026)]
     check("m = 1024, n = 2^1022 and 2^1026: no overflow, same bound as at n = 2^54",
           all(0.0087 <= x <= 0.0089 for x in v))
+    v = [he.under_bound_best(0.1, 1024 * 2**e, 1024) for e in (537, 600, 900)]
+    check("m = 1024, n/m = 2^537, 2^600 and 2^900 (the variance underflows): same bound",
+          all(0.0087 <= x <= 0.0089 for x in v))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        v = he.under_bound_best(0.5, 2**1033, 1024)
+    check("m = 1024, n = 2^1033, eps = 0.5: a bound below 1e-100 and no warning", 0 < v < 1e-100, f"{v:.3e}")
 
 
 def check_bennett() -> None:

@@ -361,6 +361,36 @@ class Linear:
         mu = np.sum(p * self.u)
         return float(np.sum(p * (self.u - mu) ** 2))
 
+    @property
+    def sd(self) -> float:
+        """Standard deviation. It is of order 1/lam at large loads, so
+        the variance is below the smallest float from lam = 2^537. There
+        the deviations are divided by the largest of them before they
+        are squared. Used to scale the Chernoff search only."""
+        v = self.var
+        if v > 1e-280:
+            return math.sqrt(v)
+        if self.u is not None:
+            p = np.exp(self.logp)
+            dev = self.u - float(np.sum(p * self.u))
+            a = float(np.max(np.abs(dev[p > 0]), initial=0.0))
+            if a == 0:
+                return 0.0
+            return a * math.sqrt(float(np.sum(p * (np.where(p > 0, dev, 0.0) / a) ** 2)))
+        lam = self.lam
+        j = np.arange(len(self.hj), dtype=float)
+        c = np.exp(-lam * np.exp2(-j))
+        pm = -c * np.expm1(-lam * np.exp2(-j))
+        pm[0] = c[0]
+        hc = self.hj - float(np.sum(pm * self.hj))
+        a = max(float(np.max(np.abs(hc[pm > 0]), initial=0.0)), abs(self.theta) * math.sqrt(lam))
+        if a == 0:
+            return 0.0
+        # registers of probability zero carry no weight in either sum
+        hc, th = np.where(pm > 0, hc, 0.0) / a, self.theta / a
+        cov = lam * (float(np.sum(hc[1:] * np.exp2(-j[1:]) * (2 * c[:-1] - c[1:]))) - hc[0] * c[0])
+        return a * math.sqrt(max(float(np.sum(pm * hc**2)) + th**2 * lam + 2 * th * cov, 0.0))
+
     def log_mgf(self, s: float, pad: float = 0.0) -> float:
         """ln E exp(s [h(M) + theta (N - lam)]), from
         E[z^N g(M)] = g(0) e^-lam + sum_{k>=1} g(k) e^{-lam + lam z (1 - 2^-k)} (1 - e^{-lam z 2^-k}).
@@ -403,9 +433,11 @@ class Linear:
         common = lam * _expm1_minus(lz)
         if pad:
             rel = 1 + abs(lz)       # e^x carries the relative error of x times |x|
-            terms = terms + pad * (1 + np.abs(s * self.hj[1:]) + lpw * rel + np.abs(l1))
+            # pad is a power of two, so multiplying it in first changes
+            # nothing except that load * rel cannot overflow
+            terms = terms + (pad + pad * np.abs(s * self.hj[1:]) + (pad * lpw) * rel + pad * np.abs(l1))
             tail += pad * (1 + abs(s_tail) + abs(float(l1[-1])))
-            first += pad * (1 + abs(s * self.hj[0]) + load * rel)
+            first += pad + pad * abs(s * self.hj[0]) + (pad * load) * rel
             common += pad * abs(common) * (1 + rel)
         total = logsumexp(np.concatenate([[first, tail], terms]))
         return float(total + common)
@@ -413,12 +445,12 @@ class Linear:
     def chernoff_upper(self, m: int, x: float) -> float:
         """ln of the Chernoff bound on P(sum_j U_j >= x), with an allowance
         for rounding (see `_exponent`)."""
-        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        scale = 1.0 / max(self.sd, 1e-300)
         return _minimise(lambda t: self._exponent(m, x, t * scale))
 
     def chernoff_lower(self, m: int, x: float) -> float:
         """ln of the Chernoff bound on P(sum_j U_j <= x), with the same allowance."""
-        scale = 1.0 / max(math.sqrt(self.var), 1e-300)
+        scale = 1.0 / max(self.sd, 1e-300)
         return _minimise(lambda t: self._exponent(m, x, -t * scale))
 
     def _exponent(self, m: int, x: float, s: float) -> float:
@@ -463,7 +495,8 @@ def _minimise(f: Callable[[float], float]) -> float:
 
     def g(t: float) -> float:
         nonlocal best
-        v = float(f(t))
+        with np.errstate(invalid="ignore", over="ignore"):
+            v = float(f(t))
         if math.isfinite(v):
             best = min(best, v)
         return v
@@ -471,9 +504,8 @@ def _minimise(f: Callable[[float], float]) -> float:
     hi = 1.0
     while g(2 * hi) < g(hi) and hi < 1e12:
         hi *= 2
-    with np.errstate(invalid="ignore", over="ignore"):
-        minimize_scalar(g, bounds=(0.0, 2 * hi), method="bounded",
-                        options={"xatol": 1e-10 * hi})
+    minimize_scalar(g, bounds=(0.0, 2 * hi), method="bounded",
+                    options={"xatol": 1e-10 * hi})
     return best
 
 
