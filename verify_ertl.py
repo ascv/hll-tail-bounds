@@ -291,6 +291,14 @@ def check_regressions() -> None:
         warnings.simplefilter("error")
         v = he.under_bound_best(0.5, 2**1033, 1024)
     check("m = 1024, n = 2^1033, eps = 0.5: a bound below 1e-100 and no warning", 0 < v < 1e-100, f"{v:.3e}")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        v = [he.empty_upper(0.9985, 2, 1024), he.under_bound_best(0.1, 2, 1024)]
+    check("m = 1024, n = 2: the same values as before and no warning",
+          abs(v[0] - 0.4877477214) < 1e-9 and abs(v[1] - 0.9941776352) < 1e-9, f"{v[0]:.10f}, {v[1]:.10f}")
+    lin = he.linear(2.0**400, lambda j: np.exp2(-j.astype(float)), theta=2.0**-550)
+    check("load 2^400, theta = 2^-550: standard deviation 2^-350 and variance 2^-700",
+          abs(lin.sd / 2.0**-350 - 1) < 1e-9 and abs(lin.var / 2.0**-700 - 1) < 1e-9, f"{lin.sd:.6e}")
 
 
 def check_bennett() -> None:

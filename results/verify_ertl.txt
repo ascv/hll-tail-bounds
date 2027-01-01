@@ -20,6 +20,8 @@
   ok   m = 1024, n = 2^1022 and 2^1026: no overflow, same bound as at n = 2^54
   ok   m = 1024, n/m = 2^537, 2^600 and 2^900 (the variance underflows): same bound
   ok   m = 1024, n = 2^1033, eps = 0.5: a bound below 1e-100 and no warning  3.391e-122
+  ok   m = 1024, n = 2: the same values as before and no warning  0.4877477214, 0.9941776352
+  ok   load 2^400, theta = 2^-550: standard deviation 2^-350 and variance 2^-700  4.360151e-106
 4. Proof of Theorem 4: Bennett's bound for the tilted summand
   ok   ln E exp(-s(U - T)) <= (v / b^2)(e^{sb} - 1 - sb)  max excess -4.5e-13
 5. Lemma 10: uniform constants

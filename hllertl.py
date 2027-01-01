@@ -345,7 +345,8 @@ class Linear:
         hc = self.hj - mu
         var_h = float(np.sum(pm * hc**2))
         cov = lam * (float(np.sum(hc[1:] * np.exp2(-j[1:]) * (2 * c[:-1] - c[1:]))) - hc[0] * c[0])
-        return mu, var_h + self.theta**2 * lam + 2 * self.theta * cov
+        # theta (theta lam), since theta^2 alone can underflow
+        return mu, var_h + self.theta * (self.theta * lam) + 2 * self.theta * cov
 
     @property
     def mean(self) -> float:
@@ -364,12 +365,10 @@ class Linear:
     @property
     def sd(self) -> float:
         """Standard deviation. It is of order 1/lam at large loads, so
-        the variance is below the smallest float from lam = 2^537. There
-        the deviations are divided by the largest of them before they
-        are squared. Used to scale the Chernoff search only."""
-        v = self.var
-        if v > 1e-280:
-            return math.sqrt(v)
+        the variance is below the smallest float from lam = 2^537, and a
+        small theta squared can underflow before that. So the deviations
+        are divided by the largest of them before they are squared. Used
+        to scale the Chernoff search only."""
         if self.u is not None:
             p = np.exp(self.logp)
             dev = self.u - float(np.sum(p * self.u))
@@ -504,8 +503,10 @@ def _minimise(f: Callable[[float], float]) -> float:
     hi = 1.0
     while g(2 * hi) < g(hi) and hi < 1e12:
         hi *= 2
-    minimize_scalar(g, bounds=(0.0, 2 * hi), method="bounded",
-                    options={"xatol": 1e-10 * hi})
+    # scipy itself subtracts the infinite values that g may return
+    with np.errstate(invalid="ignore", over="ignore"):
+        minimize_scalar(g, bounds=(0.0, 2 * hi), method="bounded",
+                        options={"xatol": 1e-10 * hi})
     return best
 
 
