@@ -5,8 +5,10 @@ Joshua Andersen, 31 December 2026
 **Paper:** [paper/paper.pdf](paper/paper.pdf) (LaTeX source in
 [paper/paper.tex](paper/paper.tex))
 
-This repository holds the paper and the scripts that produce every
-number, check and figure in it. One optional experiment uses the
+This repository holds the paper, the scripts that produce every number,
+check and figure in it, and a formalization of its theorems in
+Isabelle/HOL (see [Formal verification](#formal-verification)). One
+optional experiment uses the
 [HLL](https://github.com/ascv/HyperLogLog) Python extension, a C
 implementation of the sketch.
 
@@ -69,16 +71,75 @@ Overestimation is bounded explicitly for every $n$ and $m$ (Theorem 4,
 Corollary 3). Underestimation for every $n$ and $m$ (Theorem 5) is a
 bound that `hllertl.under_bound_best` evaluates numerically.
 
+## Formal verification
+
+The directory [`formal/`](formal/) contains a formalization of the
+paper's results in the proof assistant Isabelle/HOL. Isabelle checks
+every proof in it. No proof is left open (there is no `sorry`) and no
+axiom is added.
+
+**What is proved.** Theorems 1 to 5, Corollaries 1 to 5 and
+Proposition 1, under the hypotheses stated in the paper, together with
+the lemmas they rest on. The theory files cite the results by their
+numbers in the paper.
+
+**What is not.**
+
+* The two propositions on asymptotic normality (the section "Ertl's
+  estimator: limit theorems"). They rest on a theorem of Janson that
+  the paper cites, and no tail bound depends on them.
+* The Fourier formula in Lemma 5. The four numerical bounds of that
+  lemma, which are the part the other results use, are proved by
+  another route.
+* Most of the remarks.
+* The scripts and the numbers they print.
+
+**What you have to trust.**
+
+* Isabelle's kernel.
+* For the results with numerical constants (Lemmas 5, 6 and 10 and
+  Corollaries 1 to 5), also Isabelle's code generator: their numerical
+  steps are interval computations run by the `approximation` method.
+  Theorems 1 to 5, Lemmas 8 and 11 and Proposition 1 do not use it.
+* That the formal definitions and statements say what the paper says.
+  Isabelle cannot check this. The files to read are
+  [`formal/HLL_Model.thy`](formal/HLL_Model.thy), which defines the
+  model, the end of [`formal/HLL_Raw.thy`](formal/HLL_Raw.thy)
+  (Theorems 1 and 2), and [`formal/HLL_Main.thy`](formal/HLL_Main.thy),
+  which collects the other statements.
+
+**Who has checked it.** The formalization was written with Claude
+Fable 5.2 under the direction of the author and reviewed with OpenAI
+Codex, as the paper's proofs were. The author and these tools compared
+the formal statements with the paper. No other person has reviewed the
+formalization, and it has not been submitted to the Archive of Formal
+Proofs. It was made after the paper was written, and the paper does not
+mention it.
+
+**Checking it yourself.** This needs Isabelle2026 and the Archive of
+Formal Proofs for that release (the copy of 30 December 2026 was used);
+the formalization builds on its entry *Negative_Association*.
+
+```bash
+isabelle build -d /path/to/afp/thys -D formal    # about 3 minutes
+```
+
+The first run also builds the sessions that the formalization depends
+on, which takes longer.
+
 ## Limits
 
 * The hash values are assumed uniform and independent. The comparison
   with the C library is evidence, not proof, that a hash function used
   in practice behaves the same.
 * The proofs were developed and checked with AI tools, as the paper
-  describes in its section "Use of AI tools". No proof assistant (such as
-  Lean or Isabelle) has been used to check the proofs.
+  describes in its section "Use of AI tools". The tail bounds have since
+  been checked in Isabelle/HOL, as described above; the two limit
+  propositions have not.
 * One bound (Lemma 10 of the paper) relies on a computation in exact
-  integer interval arithmetic, in `verify_ertl.py`.
+  integer interval arithmetic, in `verify_ertl.py`. The formalization
+  proves the same bound with Isabelle's interval arithmetic and does not
+  use the script.
 
 ## Files
 
@@ -93,6 +154,7 @@ bound that `hllertl.under_bound_best` evaluates numerically.
 | [`simulate_ertl.py`](simulate_ertl.py) | Ertl's estimator: Monte Carlo against the bounds, optionally with the C library |
 | [`make_figures.py`](make_figures.py), [`make_figures_ertl.py`](make_figures_ertl.py) | draw the figures into [`figures/`](figures/) (PDF and PNG) |
 | [`results/`](results/) | output of the last run of the scripts |
+| [`formal/`](formal/) | the Isabelle/HOL formalization (see "Formal verification") |
 
 ## Figures
 
