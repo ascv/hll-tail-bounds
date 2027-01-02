@@ -1,5 +1,5 @@
 session HLL_Tail_Bounds = Negative_Association +
-  description "Explicit tail bounds for HyperLogLog: the raw estimator (Theorems 1 and 2, the numerical bounds of Lemma 5, Lemma 6, the numerical part of Corollary 1, Corollary 2 of the paper) and Ertl's estimator (the Poisson model, Theorem 4 for t = 0 and the half-line window with prefactor 2, Corollaries 4 and 5)."
+  description "Explicit tail bounds for HyperLogLog: the raw estimator (Theorems 1 and 2, the numerical bounds of Lemma 5, Lemma 6, the numerical part of Corollary 1, Corollary 2 of the paper) and Ertl's estimator (the Poisson model with its windows, Theorem 4 with the regression adjustment, the uniform constants of Lemma 10, Corollaries 3, 4 and 5)."
   options [timeout = 3600]
   sessions
     "HOL-Decision_Procs"
@@ -15,4 +15,7 @@ session HLL_Tail_Bounds = Negative_Association +
     HLL_Poisson_Register
     HLL_Ertl
     HLL_Ertl_Bounds
+    HLL_Window
+    HLL_Ertl_Adjusted
+    HLL_Ertl_Uniform
     HLL_Main

@@ -2,18 +2,18 @@ section \<open>Ertl's estimator: explicit bounds for \<open>n \<ge> 8 m\<close>\
 
 text \<open>
   For at least eight items per register everything about Ertl's
-  estimator becomes explicit. This theory proves, for \<open>n \<ge> 8 m\<close>:
+  estimator becomes explicit. This theory proves:
 
   \<^item> the bounds \<open>\<beta>\<^sub>E\<^sup>2 \<le> 1.0798\<close> and \<open>\<kappa>\<^sub>E \<le> 1.00063\<close> on the constants of
-    Theorem 4 at the load \<open>\<lambda> = n / m \<ge> 8\<close> (the part of Lemma 10 (b) of the
-    paper that is proved by hand; the paper has the bound on \<open>\<kappa>\<^sub>E\<close> already
-    for \<open>\<lambda> \<ge> 5\<close>), and with them the overestimation bound of Corollary 3 (c);
-  \<^item> the underestimation bound of Corollary 4;
-  \<^item> the two-sided bound about \<open>n\<close> of Corollary 5.
+    Theorem 4 at every real load \<open>\<lambda> \<ge> 8\<close> (the part of Lemma 10 (b) of the
+    paper that is proved by hand), and with them the overestimation bound
+    of Corollary 3 (c) for \<open>n \<ge> 8 m\<close>;
+  \<^item> the underestimation bound of Corollary 4, for \<open>n \<ge> 8 m\<close>;
+  \<^item> the two-sided bound about \<open>n\<close> of Corollary 5, for \<open>n \<ge> 8 m\<close>.
 
   Corollary 3 (c) is stated in the paper for \<open>n \<ge> 5 m\<close>; the range
-  \<open>5 m \<le> n < 8 m\<close> rests on an interval computation that is not formalised
-  here, and Corollary 5 does not need it.
+  \<open>5 m \<le> n < 8 m\<close> rests on an interval computation, which is carried out
+  in the theory \<open>HLL_Ertl_Uniform\<close>. Corollary 5 does not need it.
 \<close>
 
 theory HLL_Ertl_Bounds
@@ -137,23 +137,16 @@ qed
 
 subsection \<open>The constants of Theorem 4 for \<open>\<lambda> \<ge> 8\<close>\<close>
 
-context hll
-begin
-
-lemma lam_ge_8:
-  assumes "8 * m \<le> n"
-  shows "8 \<le> lam"
-proof -
-  have "8 * real m \<le> real n" using assms by (metis of_nat_mono of_nat_mult of_nat_numeral)
-  thus ?thesis unfolding lam_def using m_pos by (simp add: pos_le_divide_eq)
-qed
+text \<open>These bounds hold for every real load \<open>\<lambda> \<ge> 8\<close>.\<close>
 
 lemma load8_sums:
+  fixes lam :: real
   assumes l8: "8 \<le> lam"
   shows "1.4426807 \<le> dyadic_F 1 lam" and "dyadic_F 1 lam \<le> 1.4427094"
     and "1.4425649 \<le> dyadic_F 2 lam" and "dyadic_F 2 lam \<le> 1.4428252"
     and "dyadic_H 1 lam \<le> 1.81 / 10^6" and "dyadic_H 2 lam \<le> 2.89 / 10^5"
 proof -
+  have lam_pos: "0 < lam" using l8 by simp
   note F = dyadic_bounds_at[OF dyadic_sum_bounds_holds lam_pos]
   have a: "(1.4426807 :: real) \<le> (1 - 9.9 / 10^6) / ln 2" by (approximation 40)
   show "1.4426807 \<le> dyadic_F 1 lam" by (rule order_trans[OF a F(1)])
@@ -176,10 +169,12 @@ proof -
 qed
 
 lemma load8_G:
+  fixes lam :: real
   assumes l8: "8 \<le> lam"
   shows "1.4426788 \<le> dyadic_G 1 lam" and "dyadic_G 1 lam \<le> 1.4427094"
     and "1.442536 \<le> dyadic_G 2 lam" and "dyadic_G 2 lam \<le> 1.4428252"
 proof -
+  have lam_pos: "0 < lam" using l8 by simp
   note S = load8_sums[OF l8]
   have g1: "dyadic_G 1 lam = dyadic_F 1 lam - dyadic_H 1 lam" by (simp add: dyadic_F_def)
   have g2: "dyadic_G 2 lam = dyadic_F 2 lam - dyadic_H 2 lam" by (simp add: dyadic_F_def)
@@ -194,9 +189,11 @@ qed
 text \<open>Lemma 10 (b) of the paper for \<open>\<lambda> \<ge> 8\<close>.\<close>
 
 lemma beta_E2_le_8:
+  fixes lam :: real
   assumes l8: "8 \<le> lam"
   shows "beta_E2 lam \<le> 1.0798"
 proof -
+  have lam_pos: "0 < lam" using l8 by simp
   define F1 where "F1 = dyadic_F 1 lam"
   define G1 where "G1 = dyadic_G 1 lam"
   define G2 where "G2 = dyadic_G 2 lam"
@@ -266,9 +263,11 @@ proof -
 qed
 
 lemma kappa_E_le_8:
+  fixes lam :: real
   assumes l8: "8 \<le> lam"
   shows "kappa_E lam \<le> 1.00063"
 proof -
+  have lam_pos: "0 < lam" using l8 by simp
   define F1 where "F1 = dyadic_F 1 lam"
   define H2 where "H2 = dyadic_H 2 lam"
   note S = load8_sums[OF l8, folded F1_def H2_def]
@@ -294,6 +293,17 @@ qed
 
 
 subsection \<open>Corollary 3 (c) for \<open>n \<ge> 8 m\<close>\<close>
+
+context hll
+begin
+
+lemma lam_ge_8:
+  assumes "8 * m \<le> n"
+  shows "8 \<le> lam"
+proof -
+  have "8 * real m \<le> real n" using assms by (metis of_nat_mono of_nat_mult of_nat_numeral)
+  thus ?thesis unfolding lam_def using m_pos by (simp add: pos_le_divide_eq)
+qed
 
 theorem ertl_upper_tail_8:
   fixes \<epsilon> :: real

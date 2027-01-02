@@ -7,7 +7,10 @@ text \<open>
   estimator, and proves Theorem 4 of the paper for the choice \<open>t = 0\<close>,
   \<open>w = \<infinity>\<close> of its parameters (no regression adjustment, half-line
   window): a bound for overestimation at every cardinality, with the
-  constants \<open>\<beta>\<^sub>E\<^sup>2\<close> and \<open>\<kappa>\<^sub>E\<close> of the paper.
+  constants \<open>\<beta>\<^sub>E\<^sup>2\<close> and \<open>\<kappa>\<^sub>E\<close> of the paper, first with the prefactor
+  \<open>1 / \<pi>\<^sup>+\<close> of the paper and then with its upper bound \<open>2\<close>. The theory
+  \<open>HLL_Ertl_Adjusted\<close> proves the theorem for the other choices of the
+  parameters.
 
   The proof follows Section 12 of the paper, in a slightly different
   order: the correction is first replaced by its tangent, which gives an
@@ -101,8 +104,10 @@ text \<open>
   defined by that formula, and the fact that is needed, that the line
   with this slope through \<open>(x\<^sub>0, \<phi>(x\<^sub>0))\<close> lies below \<open>\<phi>\<close>, is proved directly
   (lemma \<open>phi_tangent\<close>). That the formula is the derivative of \<open>\<phi>\<close> is not
-  formalised, and neither is Lemma 8 (c), which only the regression
-  adjustment uses.
+  formalised. Lemma 8 (c) is used only by the regression adjustment; the
+  theory \<open>HLL_Ertl_Adjusted\<close> proves its size-bias identity for nonnegative
+  functions and the one covariance that is needed, not the identity for
+  an arbitrary bounded function.
 \<close>
 
 definition ertl_slope :: "real \<Rightarrow> real" where
@@ -613,32 +618,34 @@ proof -
 qed
 
 text \<open>
-  Theorem 4 of the paper for \<open>t = 0\<close> and \<open>w = \<infinity>\<close>: for every \<open>n, m \<ge> 1\<close> and
-  \<open>\<epsilon> > 0\<close>. The factor \<open>2\<close> bounds \<open>1 / \<pi>\<^sup>+\<close> for the half-line window.
+  Overestimation is contained in an increasing event of the registers:
+  the sum of the linearised summands is small (steps 1 and 2 of the proof
+  in the paper; the linearisation is done in the model with \<open>n\<close> items).
 \<close>
 
-theorem ertl_upper_tail:
+definition over_set :: "real \<Rightarrow> (nat \<Rightarrow> nat) set" where
+  "over_set x = {v. (\<Sum>j<m. ertl_W (v j)) - real m * PW.mu \<le> - x}"
+
+lemma over_set_up: "up_closed m (over_set x)"
+  unfolding up_closed_def
+proof (intro allI impI)
+  fix f g :: "nat \<Rightarrow> nat"
+  assume f: "f \<in> over_set x" and fg: "\<forall>j<m. f j \<le> g j"
+  have "(\<Sum>j<m. ertl_W (g j)) \<le> (\<Sum>j<m. ertl_W (f j))"
+    using fg by (intro sum_mono ertl_W_antimono) simp
+  thus "g \<in> over_set x" using f unfolding over_set_def by simp
+qed
+
+lemma over_event_le:
   fixes \<epsilon> :: real
   assumes eps: "0 < \<epsilon>"
   shows "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
-       \<le> 2 * exp (- (real m * \<epsilon>^2
-            / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))"
+       \<le> measure_pmf.prob (regs_pmf m n) (over_set (real m * ertl_T * \<epsilon> / (1 + \<epsilon>)))"
 proof -
   define x where "x = real m * ertl_T * \<epsilon> / (1 + \<epsilon>)"
-  define B where "B = {v :: nat \<Rightarrow> nat. (\<Sum>j<m. ertl_W (v j)) - real m * PW.mu \<le> - x}"
   have mpos: "0 < real m" using m_pos by simp
   have e1: "0 < 1 + \<epsilon>" using eps by simp
-  have x_pos: "0 < x" unfolding x_def using mpos ertl_T_pos eps e1 by simp
-  have up: "up_closed m B"
-    unfolding up_closed_def
-  proof (intro allI impI)
-    fix f g :: "nat \<Rightarrow> nat"
-    assume f: "f \<in> B" and fg: "\<forall>j<m. f j \<le> g j"
-    have "(\<Sum>j<m. ertl_W (g j)) \<le> (\<Sum>j<m. ertl_W (f j))"
-      using fg by (intro sum_mono ertl_W_antimono) simp
-    thus "g \<in> B" using f unfolding B_def by simp
-  qed
-  have incl: "(\<lambda>j\<in>{..<m}. reg j \<omega>) \<in> B"
+  have incl: "(\<lambda>j\<in>{..<m}. reg j \<omega>) \<in> over_set x"
     if \<omega>: "\<omega> \<in> set_pmf \<Omega>" and ev: "(1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>" for \<omega>
   proof -
     have D: "0 < ertl_D \<omega>" by (rule ertl_D_pos[OF \<omega>])
@@ -661,19 +668,31 @@ proof -
       by (simp add: algebra_simps)
     moreover have "(\<Sum>j<m. ertl_W ((\<lambda>j\<in>{..<m}. reg j \<omega>) j)) = (\<Sum>j<m. ertl_W (reg j \<omega>))"
       by (intro sum.cong refl) simp
-    ultimately show ?thesis unfolding B_def by simp
+    ultimately show ?thesis unfolding over_set_def by simp
   qed
   have "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
-      \<le> measure_pmf.prob \<Omega> {\<omega>. (\<lambda>j\<in>{..<m}. reg j \<omega>) \<in> B}"
+      \<le> measure_pmf.prob \<Omega> {\<omega>. (\<lambda>j\<in>{..<m}. reg j \<omega>) \<in> over_set x}"
     by (rule pmf_mono) (use incl in simp)
-  also have "\<dots> \<le> 2 * measure_pmf.prob (prod_pmf {..<m} (\<lambda>_. preg_pmf lam)) B"
-    by (rule transfer_increasing[OF up])
-  also have "measure_pmf.prob (prod_pmf {..<m} (\<lambda>_. preg_pmf lam)) B
+  thus ?thesis unfolding prob_regs x_def .
+qed
+
+text \<open>Bernstein's bound for that event in the Poisson model (step 3 of the proof).\<close>
+
+lemma over_set_poisson:
+  fixes \<epsilon> :: real
+  assumes eps: "0 < \<epsilon>"
+  shows "measure_pmf.prob (prod_pmf {..<m} (\<lambda>_. preg_pmf lam))
+           (over_set (real m * ertl_T * \<epsilon> / (1 + \<epsilon>)))
+       \<le> exp (- (real m * \<epsilon>^2
+            / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))"
+proof -
+  define x where "x = real m * ertl_T * \<epsilon> / (1 + \<epsilon>)"
+  have mpos: "0 < real m" using m_pos by simp
+  have e1: "0 < 1 + \<epsilon>" using eps by simp
+  have x_pos: "0 < x" unfolding x_def using mpos ertl_T_pos eps e1 by simp
+  have main: "measure_pmf.prob (prod_pmf {..<m} (\<lambda>_. preg_pmf lam)) (over_set x)
       \<le> exp (- (x^2) / (2 * (real m * PW.var + PW.mu / 3 * x)))"
-    unfolding B_def by (rule PW.iid_lower_tail[OF PW_mu_pos PW_var_pos m_pos x_pos])
-  finally have main: "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
-      \<le> 2 * exp (- (x^2) / (2 * (real m * PW.var + PW.mu / 3 * x)))"
-    by simp
+    unfolding over_set_def by (rule PW.iid_lower_tail[OF PW_mu_pos PW_var_pos m_pos x_pos])
   have k0: "0 \<le> kappa_E lam / 3" using kappa_E_pos by simp
   have rw: "x^2 / (2 * (real m * PW.var + kappa_E lam / 3 * ertl_T * x))
       = real m * \<epsilon>^2 / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * (PW.var / ertl_T^2) + kappa_E lam / 3 * \<epsilon>))"
@@ -683,7 +702,62 @@ proof -
   have "- (x^2) / (2 * (real m * PW.var + PW.mu / 3 * x))
       = - (real m * \<epsilon>^2 / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>)))"
     unfolding mu3 v[symmetric] rw[symmetric] by simp
-  thus ?thesis using main by simp
+  thus ?thesis using main unfolding x_def by simp
+qed
+
+text \<open>
+  Theorem 4 of the paper for \<open>t = 0\<close> and \<open>w = \<infinity>\<close>: for every \<open>n, m \<ge> 1\<close> and
+  \<open>\<epsilon> > 0\<close>. The divisor is the probability \<open>\<pi>\<^sup>+\<close> of the half-line window
+  under the Poisson law with mean \<open>n\<close>.
+\<close>
+
+theorem ertl_upper_tail_halfline:
+  fixes \<epsilon> :: real
+  assumes eps: "0 < \<epsilon>"
+  shows "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
+       \<le> exp (- (real m * \<epsilon>^2
+            / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))
+         / measure_pmf.prob (poisson_pmf (real n)) {n..}"
+proof -
+  define x where "x = real m * ertl_T * \<epsilon> / (1 + \<epsilon>)"
+  define \<pi> where "\<pi> = measure_pmf.prob (poisson_pmf (real n)) {n..}"
+  define b where "b = exp (- (real m * \<epsilon>^2
+      / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))"
+  define P where "P = measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}"
+  have pi_pos: "0 < \<pi>" unfolding \<pi>_def using poisson_ge_half[OF n_pos] by simp
+  have "measure_pmf.prob (regs_pmf m n) (over_set x) * \<pi>
+      \<le> measure_pmf.prob (poi_joint m (real n)) {z. snd z \<in> over_set x}"
+    unfolding \<pi>_def by (rule transfer_window_up[OF over_set_up]) auto
+  also have "\<dots> = measure_pmf.prob (prod_pmf {..<m} (\<lambda>_. preg_pmf lam)) (over_set x)"
+    by (simp only: prob_poi_joint_snd poi_regs_product)
+  also have "\<dots> \<le> b" unfolding x_def b_def by (rule over_set_poisson[OF eps])
+  finally have tr: "measure_pmf.prob (regs_pmf m n) (over_set x) * \<pi> \<le> b" .
+  have "P * \<pi> \<le> measure_pmf.prob (regs_pmf m n) (over_set x) * \<pi>"
+    unfolding P_def x_def using pi_pos by (intro mult_right_mono over_event_le[OF eps]) simp
+  hence "P * \<pi> \<le> b" using tr by (rule order_trans)
+  hence "P \<le> b / \<pi>" using pi_pos by (simp add: pos_le_divide_eq)
+  thus ?thesis unfolding P_def b_def \<pi>_def .
+qed
+
+text \<open>The same with the factor \<open>2\<close>, which bounds \<open>1 / \<pi>\<^sup>+\<close> for the half-line window.\<close>
+
+theorem ertl_upper_tail:
+  fixes \<epsilon> :: real
+  assumes eps: "0 < \<epsilon>"
+  shows "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
+       \<le> 2 * exp (- (real m * \<epsilon>^2
+            / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))"
+proof -
+  define \<pi> where "\<pi> = measure_pmf.prob (poisson_pmf (real n)) {n..}"
+  define b where "b = exp (- (real m * \<epsilon>^2
+      / (2 * (1 + \<epsilon>) * ((1 + \<epsilon>) * beta_E2 lam + kappa_E lam / 3 * \<epsilon>))))"
+  have half: "1 / 2 \<le> \<pi>" unfolding \<pi>_def by (rule poisson_ge_half[OF n_pos])
+  have b0: "0 \<le> b" unfolding b_def by simp
+  have "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>} \<le> b / \<pi>"
+    unfolding b_def \<pi>_def by (rule ertl_upper_tail_halfline[OF eps])
+  also have "\<dots> \<le> b / (1 / 2)" using half b0 by (intro divide_left_mono) simp_all
+  also have "\<dots> = 2 * b" by simp
+  finally show ?thesis unfolding b_def .
 qed
 
 end
