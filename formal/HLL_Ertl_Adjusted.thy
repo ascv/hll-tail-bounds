@@ -279,7 +279,11 @@ lemma pjoint_tilt:
   unfolding pjoint_def preg_pmf_def
   using poi_joint_tilt[OF assms, where G = "\<lambda>v. g (v 0)" and m = 1] by simp
 
-text \<open>The size-bias identity, for one register (Lemma 8 (c) of the paper).\<close>
+text \<open>
+  The size-bias identity, for one register and a nonnegative function
+  (Lemma 8 (c) of the paper; for a bounded function see the theory
+  \<open>HLL_Ertl_Identities\<close>).
+\<close>
 
 lemma pjoint_size_bias:
   fixes g :: "nat \<Rightarrow> ennreal"

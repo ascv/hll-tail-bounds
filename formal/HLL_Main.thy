@@ -13,14 +13,16 @@ text \<open>
   hypothesis; here the two are combined. The second part of Corollary 1
   is that of the theory \<open>HLL_Constants_Limit\<close>. For Ertl's estimator the
   statements are those of the theories \<open>HLL_Ertl\<close>, \<open>HLL_Ertl_Bounds\<close>,
-  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Uniform\<close>, \<open>HLL_Ertl_Under\<close> and
+  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Identities\<close>,
+  \<open>HLL_Ertl_Uniform\<close>, \<open>HLL_Ertl_Under\<close>, \<open>HLL_Ertl_Under8\<close> and
   \<open>HLL_Finite_Width\<close>, and for linear counting those of the theory
   \<open>HLL_Linear_Counting\<close>.
 \<close>
 
 theory HLL_Main
-  imports HLL_Corollaries HLL_Lemma5 HLL_Constants_Limit HLL_Ertl_Uniform
-    HLL_Ertl_Under HLL_Linear_Counting HLL_Finite_Width
+  imports HLL_Corollaries HLL_Lemma5 HLL_Constants_Limit HLL_Ertl_Identities
+    HLL_Ertl_Uniform HLL_Ertl_Under HLL_Linear_Counting HLL_Ertl_Under8
+    HLL_Finite_Width
 begin
 
 context hll
@@ -343,7 +345,11 @@ theorem empty_registers_lower_halfline:
          / measure_pmf.prob (poisson_pmf (real n)) {n..}"
   by (rule empty_lower_tail_halfline[OF assms])
 
-text \<open>Corollary 4.\<close>
+text \<open>
+  Corollary 4. It is derived from Theorem 5 (i), with the chord over
+  \<open>[0, 1/16]\<close>, no adjustment and the half-line window, and from
+  Lemma 11 (a).
+\<close>
 
 theorem ertl_underestimation_8:
   fixes \<epsilon> \<eta> :: real
@@ -429,6 +435,63 @@ theorem uniform_constants:
     and "8 \<le> l \<Longrightarrow> beta_E2 l \<le> 1.0798"
   by (rule beta_f2_le kappa_f_le_ratio kappa_f_le beta_E2_le_5 kappa_E_le_5 beta_E2_le_8,
       assumption)+
+
+
+subsection \<open>One register of the Poisson model\<close>
+
+text \<open>
+  Lemma 8 (b): at \<open>x\<^sub>0 = e\<^sup>-\<^sup>\<lambda>\<close> the correction function is \<open>H\<^sub>1 / (2 \<lambda>)\<close>, it is
+  differentiable there, and \<open>\<lambda>\<^sup>2 x\<^sub>0 \<phi>'(x\<^sub>0) = H\<^sub>2 / 2\<close>. The constant
+  \<open>ertl_slope \<lambda>\<close>, which the theorems above use as the slope of the tangent,
+  is this derivative.
+\<close>
+
+theorem correction_at_x0:
+  fixes l :: real
+  assumes "0 < l"
+  shows "l * ertl_phi (exp (- l)) = dyadic_H 1 l / 2"
+    and "(ertl_phi has_real_derivative ertl_slope l) (at (exp (- l)))"
+    and "l^2 * exp (- l) * deriv ertl_phi (exp (- l)) = dyadic_H 2 l / 2"
+proof -
+  show "l * ertl_phi (exp (- l)) = dyadic_H 1 l / 2"
+    unfolding phi_exp[OF assms] using assms by simp
+  show "(ertl_phi has_real_derivative ertl_slope l) (at (exp (- l)))"
+    by (rule phi_has_derivative_exp[OF assms])
+  show "l^2 * exp (- l) * deriv ertl_phi (exp (- l)) = dyadic_H 2 l / 2"
+    by (rule phi_deriv_identity[OF assms])
+qed
+
+text \<open>
+  Lemma 8 (c): for a bounded function \<open>g\<close>, the covariance of \<open>g(M\<^sub>1)\<close> with
+  the number \<open>N\<^sub>1\<close> of items of the register, and the two cases that the
+  paper states. The pair \<open>(N\<^sub>1, M\<^sub>1)\<close> has the law \<open>pjoint \<nu>\<close>, the register
+  \<open>M\<^sub>1\<close> alone the law \<open>preg_pmf \<nu>\<close>, and \<open>R\<close> is a rank independent of \<open>M\<^sub>1\<close>;
+  a covariance \<open>Cov(X, N\<^sub>1)\<close> is written \<open>E[X N\<^sub>1] - E[X] E[N\<^sub>1]\<close>.
+\<close>
+
+theorem register_covariance:
+  fixes g :: "nat \<Rightarrow> real" and \<nu> C :: real
+  assumes "0 < \<nu>" "\<And>k. \<bar>g k\<bar> \<le> C"
+  shows "measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. g (snd x) * real (fst x))
+         - measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. g (snd x))
+           * measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. real (fst x))
+       = \<nu> * (measure_pmf.expectation (pair_pmf (preg_pmf \<nu>) rank_pmf)
+                (\<lambda>y. g (max (fst y) (snd y)))
+             - measure_pmf.expectation (preg_pmf \<nu>) g)"
+  by (rule pjoint_covariance[OF assms])
+
+theorem register_covariance_cases:
+  fixes \<nu> :: real
+  assumes "0 < \<nu>"
+  shows "measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. (1/2)^(snd x) * real (fst x))
+         - measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. (1/2)^(snd x))
+           * measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. real (fst x))
+       = - dyadic_G 2 \<nu> / (2 * \<nu>)"
+    and "measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. of_bool (snd x = 0) * real (fst x))
+         - measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. of_bool (snd x = 0))
+           * measure_pmf.expectation (pjoint \<nu>) (\<lambda>x. real (fst x))
+       = - (\<nu> * exp (- \<nu>))"
+  by (rule pjoint_cov_half[OF assms] pjoint_cov_zero[OF assms])+
 
 
 subsection \<open>The constants of the raw estimator at large loads\<close>

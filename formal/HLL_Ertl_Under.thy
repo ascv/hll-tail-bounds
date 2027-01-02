@@ -24,8 +24,8 @@ text \<open>
   Lemma 11 (a), the bound for the number of empty registers by negative
   association in terms of the Kullback--Leibler divergence, belongs to the
   analysis of linear counting and is proved in the theory
-  \<open>HLL_Linear_Counting\<close>. Corollary 4 is proved directly in the theory
-  \<open>HLL_Ertl_Bounds\<close> and not derived from Theorem 5.
+  \<open>HLL_Linear_Counting\<close>. Corollary 4 is derived from Theorem 5 (i) and
+  Lemma 11 (a) in the theory \<open>HLL_Ertl_Under8\<close>.
 \<close>
 
 theory HLL_Ertl_Under

@@ -103,11 +103,12 @@ text \<open>
   second identity of Lemma 8 (b) is \<open>\<lambda>\<^sup>2 x\<^sub>0 \<phi>'(x\<^sub>0) = H\<^sub>2 / 2\<close>. Here the slope is
   defined by that formula, and the fact that is needed, that the line
   with this slope through \<open>(x\<^sub>0, \<phi>(x\<^sub>0))\<close> lies below \<open>\<phi>\<close>, is proved directly
-  (lemma \<open>phi_tangent\<close>). That the formula is the derivative of \<open>\<phi>\<close> is not
-  formalised. Lemma 8 (c) is used only by the regression adjustment; the
-  theory \<open>HLL_Ertl_Adjusted\<close> proves its size-bias identity for nonnegative
-  functions and the one covariance that is needed, not the identity for
-  an arbitrary bounded function.
+  (lemma \<open>phi_tangent\<close>). That the formula is the derivative of \<open>\<phi>\<close> at
+  \<open>x\<^sub>0\<close> is proved in the theory \<open>HLL_Ertl_Identities\<close>. Lemma 8 (c) is used
+  only by the regression adjustment; the theory \<open>HLL_Ertl_Adjusted\<close> proves
+  its size-bias identity for nonnegative functions and the one covariance
+  that is needed, and the theory \<open>HLL_Ertl_Identities\<close> proves the identity
+  for every bounded function.
 \<close>
 
 definition ertl_slope :: "real \<Rightarrow> real" where
