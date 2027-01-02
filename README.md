@@ -5,8 +5,10 @@ Joshua Andersen, 31 December 2026
 **Paper:** [paper/paper.pdf](paper/paper.pdf) (LaTeX source in
 [paper/paper.tex](paper/paper.tex))
 
-This repository holds the paper, the scripts that produce every number,
-check and figure in it, and a formalization of its theorems in
+This repository contains the paper and the Python scripts used for it.
+The scripts compute the numbers quoted in the paper, run its numerical
+checks and draw its figures. All numbers and figures in the paper come
+from these scripts. There is also a formalization of the theorems in
 Isabelle/HOL (see [Formal verification](#formal-verification)). One
 optional experiment uses the
 [HLL](https://github.com/ascv/HyperLogLog) Python extension, a C
@@ -68,74 +70,90 @@ $b = 2.5\cdot10^{-4} \le \varepsilon < 1$ (Corollary 5):
 $$\mathbb{P}\bigl(|\hat E - n| \ge \varepsilon n\bigr) \le 5\exp\Bigl(-\frac{m\,(\varepsilon - b)^2}{2.2\,(1 + 1.45\,\varepsilon)^2}\Bigr).$$
 
 Overestimation is bounded explicitly for every $n$ and $m$ (Theorem 4,
-Corollary 3). Underestimation for every $n$ and $m$ (Theorem 5) is a
-bound that `hllertl.under_bound_best` evaluates numerically.
+Corollary 3). The bound for underestimation at every $n$ and $m$
+(Theorem 5) has to be evaluated numerically, which
+`hllertl.under_bound_best` does.
 
 ## Formal verification
 
 The directory [`formal/`](formal/) contains a formalization of the
 paper's results in the proof assistant Isabelle/HOL. Isabelle checks
-every proof in it. No proof is left open (there is no `sorry`) and no
-axiom is added.
+every proof in it. There are no unfinished proofs (`sorry`) and no added
+axioms.
 
-**What is proved.** Theorems 1 to 5, Corollaries 1 to 5 and
+The formalization covers Theorems 1 to 5, Corollaries 1 to 5 and
 Proposition 1, under the hypotheses stated in the paper, together with
-the lemmas they rest on. The theory files cite the results by their
-numbers in the paper.
-
-**What is not.**
+the lemmas they rest on. It does not cover:
 
 * The two propositions on asymptotic normality (the section "Ertl's
-  estimator: limit theorems"). They rest on a theorem of Janson that
-  the paper cites, and no tail bound depends on them.
+  estimator: limit theorems"). They use a theorem of Janson that the
+  paper cites, and no tail bound depends on them.
 * The Fourier formula in Lemma 5. The four numerical bounds of that
-  lemma, which are the part the other results use, are proved by
-  another route.
+  lemma are proved, by another route, and the other results use only
+  those.
 * Most of the remarks.
 * The scripts and the numbers they print.
 
-**What you have to trust.**
+The table lists the formal statements of each result. The names are
+those used in the theory files. Most statements are made in the locale
+`hll`, which fixes $n \ge 1$ items and $m \ge 1$ registers.
 
-* Isabelle's kernel.
-* For the results with numerical constants (Lemmas 5, 6 and 10 and
-  Corollaries 1 to 5), also Isabelle's code generator: their numerical
-  steps are interval computations run by the `approximation` method.
-  Theorems 1 to 5, Lemmas 8 and 11 and Proposition 1 do not use it.
-* That the formal definitions and statements say what the paper says.
-  Isabelle cannot check this. The files to read are
-  [`formal/HLL_Model.thy`](formal/HLL_Model.thy), which defines the
-  model, the end of [`formal/HLL_Raw.thy`](formal/HLL_Raw.thy)
-  (Theorems 1 and 2), and [`formal/HLL_Main.thy`](formal/HLL_Main.thy),
-  which collects the other statements.
+| paper | formal statements | theory |
+|---|---|---|
+| Theorem 1 | `sum_upper_tail`, `sum_lower_tail` | `HLL_Raw` |
+| Theorem 2 | `raw_estimator_upper_tail`, `raw_estimator_lower_tail` | `HLL_Raw` |
+| Corollary 1 | `constants_64`, `centre_ratio_64`; second part: `constants_at_large_load`, `raw_constants_at_large_loads` | `HLL_Main` |
+| Corollary 2 | `raw_estimator_about_n`, `original_estimator_about_n` | `HLL_Main` |
+| Theorem 3 | `linear_counting_underestimation`, `linear_counting_overestimation`, `linear_counting_remarks` | `HLL_Main` |
+| Theorem 4 | `ertl_overestimation_window`, `ertl_overestimation_halfline`, `ertl_overestimation` | `HLL_Main` |
+| Corollary 3 | `ertl_overestimation_point`, `ertl_overestimation_sqrt`, `ertl_overestimation_5` | `HLL_Main` |
+| Theorem 5 | `ertl_underestimation_chernoff`, `ertl_underestimation_chernoff_le_bernstein`, `ertl_underestimation_bernstein` | `HLL_Main` |
+| Corollary 4 | `ertl_underestimation_8` | `HLL_Main` |
+| Corollary 5 | `ertl_estimator_about_n` | `HLL_Main` |
+| Proposition 1 | `finite_width`, `finite_width_thresholds` | `HLL_Main` |
+| Remark "Finite hash width" | `finite_hash_width` | `HLL_Main` |
+| Propositions 2 and 3 | not formalized | |
+| Lemma 1 | `reg_neg_assoc` | `HLL_Model` |
+| Lemma 2 | `prob_reg_le`; `moment_series` | `HLL_Model`; `HLL_Corollaries` |
+| Lemma 3 | `Y_exp_dominated` | `HLL_Model` |
+| Lemma 4 | `mgf_left`, `mgf_right` | `HLL_Analytic` |
+| Lemma 5 | `dyadic_sum_bounds_holds` (the numerical bounds only) | `HLL_Lemma5` |
+| Lemma 6 | `moments_16` | `HLL_Main` |
+| Lemma 7 | (i), (ii): `transfer_window_up`, `transfer_window_down`; (iii): `window_probabilities`, `window_probabilities_left` | `HLL_Poisson`; `HLL_Main` |
+| Lemma 8 | (a): `preg_cdf`, `preg_power`, `preg_exp_dominated`; (b): `correction_at_x0`; (c): `register_covariance`, `register_covariance_cases` | `HLL_Poisson`, `HLL_Poisson_Register`; `HLL_Main` |
+| Lemma 9 | `adj_moments`, `adj_mu_kappa`, `adj_var_beta`, `adj_Y_nonneg`, `adj_mu_pos` (stated for the summand minus its lower bound) | `HLL_Ertl_Adjusted` |
+| Lemma 10 | `uniform_constants` | `HLL_Main` |
+| Lemma 11 | (a): `empty_registers_entropy`; (b): `empty_registers_upper`, `empty_registers_lower`, `empty_registers_lower_halfline` | `HLL_Main` |
 
-**Who has checked it.** The formalization was written with Claude
-Fable 5.2 under the direction of the author and reviewed with OpenAI
-Codex, as the paper's proofs were. The author and these tools compared
-the formal statements with the paper. No other person has reviewed the
-formalization, and it has not been submitted to the Archive of Formal
-Proofs. It was made after the paper was written, and the paper does not
-mention it.
-
-**Checking it yourself.** This needs Isabelle2026 and the Archive of
-Formal Proofs for that release (the copy of 30 December 2026 was used);
-the formalization builds on its entry *Negative_Association*.
-
-```bash
-isabelle build -d /path/to/afp/thys -D formal    # about 3 minutes
-```
-
-The first run also builds the sessions that the formalization depends
-on, which takes longer.
+The caveats are under [Limits](#limits) and the command to check the
+formalization is under [Running](#running).
 
 ## Limits
 
 * The hash values are assumed uniform and independent. The comparison
-  with the C library is evidence, not proof, that a hash function used
-  in practice behaves the same.
+  with the C library suggests that a hash function used in practice
+  behaves the same, but it does not prove it.
 * The proofs were developed and checked with AI tools, as the paper
   describes in its section "Use of AI tools". The tail bounds have since
-  been checked in Isabelle/HOL, as described above; the two limit
-  propositions have not.
+  been checked in Isabelle/HOL; the two limit propositions have not.
+* Isabelle checks the proofs. Whether the formal definitions and
+  statements say what the paper says can only be judged by reading
+  them. The files to read are
+  [`formal/HLL_Model.thy`](formal/HLL_Model.thy), which defines the
+  model, the end of [`formal/HLL_Raw.thy`](formal/HLL_Raw.thy)
+  (Theorems 1 and 2), and [`formal/HLL_Main.thy`](formal/HLL_Main.thy),
+  which collects the other statements.
+* The formalization was written with Claude Fable 5.2 under the
+  direction of the author and reviewed with OpenAI Codex, as the paper's
+  proofs were. The author and these tools compared the formal statements
+  with the paper. No other person has reviewed the formalization, and it
+  has not been submitted to the Archive of Formal Proofs. It was made
+  after the paper was written, and the paper does not mention it.
+* The formal results with numerical constants (Lemmas 5, 6 and 10 and
+  Corollaries 1 to 5) depend on Isabelle's code generator as well as on
+  its kernel: their numerical steps are interval computations run by the
+  `approximation` method. Theorems 1 to 5, Lemmas 8 and 11 and
+  Proposition 1 depend on the kernel alone.
 * One bound (Lemma 10 of the paper) relies on a computation in exact
   integer interval arithmetic, in `verify_ertl.py`. The formalization
   proves the same bound with Isabelle's interval arithmetic and does not
@@ -193,6 +211,17 @@ python3 simulate_ertl.py --hll-path /path/to/HyperLogLog   # about 4 minutes
 
 All four exit with status 1 if any inequality fails.
 
+To check the formalization you need Isabelle2026 and the Archive of
+Formal Proofs for that release (the copy of 30 December 2026 was used);
+the formalization builds on its entry *Negative_Association*.
+
+```bash
+isabelle build -d /path/to/afp/thys -D formal    # about 3 minutes
+```
+
+The first run also builds the sessions that the formalization depends
+on, which takes longer.
+
 ## Using the bound
 
 ```python
@@ -208,9 +237,9 @@ lower_tail_bound(0.1, 1024, r.beta2, r.kappa)    # P(E <= 0.9 * r.centre())
 
 The functions evaluate the bounds in floating point and do not round
 outwards, so treat the last digits as approximate. Only the final
-conversion to a float is rounded up. A bound too small to
-represent is returned as the smallest positive float, never as zero. Zero
-is returned only for an event that cannot happen.
+conversion to a float is rounded up. A bound too small to represent is
+returned as the smallest positive float. Zero is returned only for an
+event that cannot happen.
 
 The numerical bounds of `hllertl` (Theorem 5 and the bounds on empty
 registers) are meant for sketch sizes that occur in practice. The
