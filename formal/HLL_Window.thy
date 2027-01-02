@@ -3,10 +3,11 @@ section \<open>Poisson windows, and tilting the Poisson model\<close>
 text \<open>
   Theorem 4 of the paper returns from the Poisson model to the model with
   \<open>n\<close> items by conditioning on the number of items lying in a window
-  \<open>[n, n + w]\<close>. This theory bounds the probability of such a window from
-  below (Lemma 7 (iii) of the paper): the single point \<open>w = 0\<close> by a
-  bound of Stirling type on the factorial, and a window of width about
-  \<open>2 \<surd>n\<close> by Cantelli's inequality. It also contains the two identities
+  \<open>[n, n + w]\<close>, and Theorem 5 uses a window \<open>[n - w, n]\<close>. This theory bounds
+  the probability of such windows from below (Lemma 7 (iii) of the
+  paper): the single point \<open>w = 0\<close> by a bound of Stirling type on the
+  factorial, and a window of width about \<open>2 \<surd>n\<close> on either side by
+  Cantelli's inequality. It also contains the two identities
   for Poisson laws on which the regression adjustment rests: the
   size-bias identity \<open>E[N f(N)] = a E[f(N + 1)]\<close>, and the tilting identity
   \<open>E[z\<^sup>N G] = e\<^sup>a\<^sup>(\<^sup>z\<^sup>-\<^sup>1\<^sup>) E\<^sub>a\<^sub>z[G]\<close> for a function \<open>G\<close> of the registers.
@@ -204,7 +205,7 @@ qed
 
 subsection \<open>The probability of a window\<close>
 
-text \<open>Lemma 7 (iii) of the paper, for the windows to the right of \<open>n\<close>.\<close>
+text \<open>Lemma 7 (iii) of the paper, first for the windows to the right of \<open>n\<close>.\<close>
 
 lemma poisson_window:
   assumes n: "0 < n"
@@ -306,6 +307,124 @@ proof -
   qed
   also have "\<dots> = pmf (poisson_pmf x) n" using x by simp
   finally show ?thesis by (simp only: x_def)
+qed
+
+
+subsection \<open>The windows to the left of \<open>n\<close>\<close>
+
+lemma poisson_cantelli_lower:
+  fixes a d :: real
+  assumes a: "0 < a" and d: "0 < d"
+  shows "measure_pmf.prob (poisson_pmf a) {k. real k \<le> a - d} \<le> a / (a + d^2)"
+proof -
+  let ?p = "poisson_pmf a"
+  define u where "u = a / d"
+  have u: "0 < u" unfolding u_def using a d by simp
+  define b where "b = a + u"
+  define q where "q k = (real k - b)^2" for k :: nat
+  note i1 = poisson_moment1[OF a] and i2 = poisson_moment2[OF a]
+  have q_eq: "q = (\<lambda>k. (real k)^2 - 2 * b * real k + b^2)"
+    by (rule ext) (simp add: q_def power2_eq_square algebra_simps)
+  have iq: "integrable (measure_pmf ?p) q"
+    unfolding q_eq
+    by (intro Bochner_Integration.integrable_add Bochner_Integration.integrable_diff
+          integrable_mult_right i1(1) i2(1)) simp
+  have "measure_pmf.expectation ?p q
+      = measure_pmf.expectation ?p (\<lambda>k. (real k)^2) - 2 * b * measure_pmf.expectation ?p (\<lambda>k. real k) + b^2"
+    unfolding q_eq using i1(1) i2(1) by simp
+  also have "\<dots> = a + u^2"
+    unfolding i1(2) i2(2) b_def by (simp add: power2_eq_square algebra_simps)
+  finally have eq: "measure_pmf.expectation ?p q = a + u^2" .
+  have du: "0 < d + u" using d u by simp
+  have pt: "indicator {k. real k \<le> a - d} k \<le> q k / (d + u)^2" for k :: nat
+  proof (cases "real k \<le> a - d")
+    case True
+    have "d + u \<le> b - real k" using True by (simp add: b_def)
+    hence "(d + u)^2 \<le> (b - real k)^2" using du by (intro power_mono) auto
+    also have "(b - real k)^2 = (real k - b)^2" by (rule power2_commute)
+    finally have "1 \<le> q k / (d + u)^2" using du by (simp add: q_def)
+    thus ?thesis using True by simp
+  next
+    case False
+    have "0 \<le> q k / (d + u)^2" by (simp add: q_def)
+    thus ?thesis using False by simp
+  qed
+  have "measure_pmf.prob ?p {k. real k \<le> a - d}
+      = measure_pmf.expectation ?p (indicator {k. real k \<le> a - d})"
+    by simp
+  also have "\<dots> \<le> measure_pmf.expectation ?p (\<lambda>k. q k / (d + u)^2)"
+    by (intro integral_mono pt Bochner_Integration.integrable_divide iq)
+       (rule measure_pmf.integrable_const_bound[where B = 1], auto simp: indicator_def)
+  also have "\<dots> = (a + u^2) / (d + u)^2" by (simp add: eq)
+  also have "\<dots> = a / (a + d^2)"
+  proof -
+    define X where "X = a + d^2"
+    have "0 < X" unfolding X_def using a by (intro add_pos_nonneg) simp_all
+    hence X: "X \<noteq> 0" by simp
+    have d2: "d^2 \<noteq> 0" using d by simp
+    have A: "a + u^2 = a * X / d^2"
+      unfolding u_def X_def using d by (simp add: field_simps power2_eq_square)
+    have B: "(d + u)^2 = X^2 / d^2"
+      unfolding u_def X_def using d by (simp add: field_simps power2_eq_square)
+    have aux: "(a * X / D) / (X^2 / D) = a / X" if "X \<noteq> 0" "D \<noteq> 0" for D :: real
+      using that by (simp add: power2_eq_square)
+    show ?thesis unfolding A B X_def[symmetric] by (rule aux[OF X d2])
+  qed
+  finally show ?thesis .
+qed
+
+text \<open>
+  Lemma 7 (iii) of the paper for the windows to the left of \<open>n\<close>. The
+  difference \<open>n - w\<close> is that of natural numbers, so a width \<open>w \<ge> n\<close> gives
+  the whole half-line \<open>{..n}\<close>.
+\<close>
+
+lemma poisson_window_left:
+  assumes n: "0 < n"
+  shows "1/2 - real n / (real n + (real w + 1)^2)
+       \<le> measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+proof -
+  let ?p = "poisson_pmf (real n)"
+  let ?B = "{k. real k \<le> real n - (real w + 1)}"
+  have rn: "0 < real n" using n by simp
+  have sub: "{..n} \<subseteq> {n - w..n} \<union> ?B"
+  proof
+    fix k assume "k \<in> {..n}"
+    hence kn: "k \<le> n" by simp
+    show "k \<in> {n - w..n} \<union> ?B"
+    proof (cases "n - w \<le> k")
+      case True
+      thus ?thesis using kn by simp
+    next
+      case False
+      hence "k + w + 1 \<le> n" by linarith
+      hence "real (k + w + 1) \<le> real n" by (rule of_nat_mono)
+      hence "real k \<le> real n - (real w + 1)" by simp
+      thus ?thesis by simp
+    qed
+  qed
+  have "measure_pmf.prob ?p {..n} \<le> measure_pmf.prob ?p ({n - w..n} \<union> ?B)"
+    by (rule measure_pmf.finite_measure_mono[OF sub]) simp
+  also have "\<dots> \<le> measure_pmf.prob ?p {n - w..n} + measure_pmf.prob ?p ?B"
+    by (rule measure_Un_le) simp_all
+  finally have "measure_pmf.prob ?p {..n}
+      \<le> measure_pmf.prob ?p {n - w..n} + measure_pmf.prob ?p ?B" .
+  moreover have "measure_pmf.prob ?p ?B \<le> real n / (real n + (real w + 1)^2)"
+    by (rule poisson_cantelli_lower[OF rn]) simp
+  moreover have "1/2 \<le> measure_pmf.prob ?p {..n}" by (rule poisson_le_half[OF n])
+  ultimately show ?thesis by linarith
+qed
+
+lemma poisson_window_left_sqrt:
+  assumes n: "0 < n" and w: "4 * real n \<le> (real w + 1)^2"
+  shows "3/10 \<le> measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+proof -
+  have rn: "0 < real n" using n by simp
+  have "real n / (real n + (real w + 1)^2) \<le> real n / (5 * real n)"
+    using w rn by (intro divide_left_mono) auto
+  also have "\<dots> = 1/5" using rn by simp
+  finally have "real n / (real n + (real w + 1)^2) \<le> 1/5" .
+  thus ?thesis using poisson_window_left[OF n, of w] by linarith
 qed
 
 

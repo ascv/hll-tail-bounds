@@ -12,11 +12,11 @@ text \<open>
   hypothesis \<open>dyadic_sum_bounds\<close>, and the theory \<open>HLL_Lemma5\<close> proves that
   hypothesis; here the two are combined. For Ertl's estimator the
   statements are those of the theories \<open>HLL_Ertl\<close>, \<open>HLL_Ertl_Bounds\<close>,
-  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close> and \<open>HLL_Ertl_Uniform\<close>.
+  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Uniform\<close> and \<open>HLL_Ertl_Under\<close>.
 \<close>
 
 theory HLL_Main
-  imports HLL_Corollaries HLL_Lemma5 HLL_Ertl_Uniform
+  imports HLL_Corollaries HLL_Lemma5 HLL_Ertl_Uniform HLL_Ertl_Under
 begin
 
 context hll
@@ -89,6 +89,17 @@ theorem window_probabilities:
          \<Longrightarrow> 3 / 10 \<le> measure_pmf.prob (poisson_pmf (real n)) {n..n + w}"
   by (rule poisson_point[OF n_pos] poisson_ge_half[OF n_pos] poisson_window[OF n_pos]
         poisson_window_sqrt[OF n_pos])+
+
+text \<open>The same for the windows to the left of \<open>n\<close>; the subtraction is that of natural numbers.\<close>
+
+theorem window_probabilities_left:
+  shows "1 / 2 \<le> measure_pmf.prob (poisson_pmf (real n)) {..n}"
+    and "1 / 2 - real n / (real n + (real w + 1)^2)
+         \<le> measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+    and "4 * real n \<le> (real w + 1)^2
+         \<Longrightarrow> 3 / 10 \<le> measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+  by (rule poisson_le_half[OF n_pos] poisson_window_left[OF n_pos]
+        poisson_window_left_sqrt[OF n_pos])+
 
 text \<open>
   Theorem 4: overestimation at every cardinality, about the centre
@@ -167,6 +178,101 @@ theorem ertl_overestimation_5:
   shows "measure_pmf.prob \<Omega> {\<omega>. (1 + \<epsilon>) * ertl_centre \<le> ertl_est \<omega>}
        \<le> 2 * exp (- (real m * \<epsilon>^2 / (2 * (1 + \<epsilon>) * (1.083 * (1 + \<epsilon>) + 0.334 * \<epsilon>))))"
   by (rule ertl_upper_tail_5[OF assms])
+
+text \<open>
+  Theorem 5 (i): underestimation at every cardinality, in the Chernoff
+  form, for every \<open>s \<ge> 0\<close>. The chord of the correction function is taken
+  over \<open>[a, x\<^sub>1]\<close>; \<open>chord_h\<close> is the function \<open>h\<close> of the paper and \<open>under_U\<close> the
+  variable \<open>U = h(M\<^sub>1) + \<theta> (N\<^sub>1 - \<lambda>)\<close> for one register of the Poisson model
+  with its number of items. The divisor is \<open>\<pi>\<^sup>-\<close>; for \<open>w = n\<close> the window is the
+  half-line.
+\<close>
+
+theorem ertl_underestimation_chernoff:
+  fixes a x1 \<theta> \<epsilon> s :: real and w :: nat
+  assumes "0 \<le> a" "a < x1" "x1 < 1" "0 \<le> \<theta>" "0 < \<epsilon>" "\<epsilon> < 1" "0 \<le> s"
+  shows "measure_pmf.prob \<Omega> {\<omega>. ertl_est \<omega> \<le> (1 - \<epsilon>) * ertl_centre}
+       \<le> measure_pmf.prob \<Omega> {\<omega>. real m * x1 < real (empty_registers \<omega>)}
+         + measure_pmf.prob \<Omega> {\<omega>. real (empty_registers \<omega>) < real m * a}
+         + exp (- s * (real m * ertl_T / (1 - \<epsilon>) - \<theta> * real w))
+           * (measure_pmf.expectation (pjoint lam) (\<lambda>y. exp (s * under_U a x1 \<theta> y)))^m
+           / measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+  by (rule ertl_lower_tail_chernoff[OF assms])
+
+text \<open>
+  Theorem 5 (ii): the Bernstein form, under the moment condition of the
+  paper with a constant \<open>c\<close>. Here \<open>dlt\<close> is the \<open>\<Delta>\<close> of the paper and \<open>v\<close> the
+  variance of \<open>U\<close>. First as in the paper: the last term of form (i) is, for
+  a suitable \<open>s\<close>, at most the Bernstein expression (both sides are to be
+  divided by \<open>\<pi>\<^sup>-\<close>). Then the resulting bound for underestimation.
+\<close>
+
+theorem ertl_underestimation_chernoff_le_bernstein:
+  fixes a x1 \<theta> \<epsilon> dlt v c ec :: real and w :: nat
+  assumes "0 \<le> a" "a < x1" "x1 < 1" "0 < \<epsilon>" "\<epsilon> < 1"
+    and "measure_pmf.expectation (pjoint lam) (under_U a x1 \<theta>) = ertl_T * (1 + dlt)"
+    and "measure_pmf.expectation (pjoint lam)
+        (\<lambda>y. (under_U a x1 \<theta> y - ertl_T * (1 + dlt))^2) = v"
+    and "0 < c"
+    and "\<And>q. 3 \<le> q \<Longrightarrow>
+        measure_pmf.expectation (pjoint lam)
+          (\<lambda>y. (max (under_U a x1 \<theta> y - ertl_T * (1 + dlt)) 0)^q)
+        \<le> 1/2 * fact q * v * c^(q - 2)"
+    and "ec = \<epsilon> / (1 - \<epsilon>) - dlt - \<theta> * real w / (real m * ertl_T)"
+    and "0 < ec"
+  shows "\<exists>s\<ge>0. exp (- s * (real m * ertl_T / (1 - \<epsilon>) - \<theta> * real w))
+           * (measure_pmf.expectation (pjoint lam) (\<lambda>y. exp (s * under_U a x1 \<theta> y)))^m
+         \<le> exp (- (real m * ec^2 / (2 * (v / ertl_T^2 + c / ertl_T * ec))))"
+  by (rule ertl_chernoff_le_bernstein[OF assms])
+
+theorem ertl_underestimation_bernstein:
+  fixes a x1 \<theta> \<epsilon> dlt v c ec :: real and w :: nat
+  assumes "0 \<le> a" "a < x1" "x1 < 1" "0 \<le> \<theta>" "0 < \<epsilon>" "\<epsilon> < 1"
+    and "measure_pmf.expectation (pjoint lam) (under_U a x1 \<theta>) = ertl_T * (1 + dlt)"
+    and "measure_pmf.expectation (pjoint lam)
+        (\<lambda>y. (under_U a x1 \<theta> y - ertl_T * (1 + dlt))^2) = v"
+    and "0 < c"
+    and "\<And>q. 3 \<le> q \<Longrightarrow>
+        measure_pmf.expectation (pjoint lam)
+          (\<lambda>y. (max (under_U a x1 \<theta> y - ertl_T * (1 + dlt)) 0)^q)
+        \<le> 1/2 * fact q * v * c^(q - 2)"
+    and "ec = \<epsilon> / (1 - \<epsilon>) - dlt - \<theta> * real w / (real m * ertl_T)"
+    and "0 < ec"
+  shows "measure_pmf.prob \<Omega> {\<omega>. ertl_est \<omega> \<le> (1 - \<epsilon>) * ertl_centre}
+       \<le> measure_pmf.prob \<Omega> {\<omega>. real m * x1 < real (empty_registers \<omega>)}
+         + measure_pmf.prob \<Omega> {\<omega>. real (empty_registers \<omega>) < real m * a}
+         + exp (- (real m * ec^2 / (2 * (v / ertl_T^2 + c / ertl_T * ec))))
+           / measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+  by (rule ertl_lower_tail_bernstein[OF assms])
+
+text \<open>
+  Lemma 11 (b): the number of empty registers, for every \<open>s \<ge> 0\<close> and every
+  real \<open>q\<close>; \<open>empty_mgf \<lambda> \<theta> \<sigma>\<close> is \<open>exp \<Lambda>\<^sub>0(\<sigma>)\<close>.
+\<close>
+
+theorem empty_registers_upper:
+  fixes \<theta> s q :: real and w :: nat
+  assumes "0 \<le> \<theta>" "0 \<le> s"
+  shows "measure_pmf.prob \<Omega> {\<omega>. real m * q \<le> real (empty_registers \<omega>)}
+       \<le> exp (- s * (real m * (q - exp (- lam)) - \<theta> * real w)) * (empty_mgf lam \<theta> s)^m
+         / measure_pmf.prob (poisson_pmf (real n)) {n - w..n}"
+  by (rule empty_upper_tail[OF assms])
+
+theorem empty_registers_lower:
+  fixes \<theta> s q :: real and w :: nat
+  assumes "0 \<le> \<theta>" "0 \<le> s"
+  shows "measure_pmf.prob \<Omega> {\<omega>. real (empty_registers \<omega>) \<le> real m * q}
+       \<le> exp (s * (real m * (q - exp (- lam)) + \<theta> * real w)) * (empty_mgf lam \<theta> (- s))^m
+         / measure_pmf.prob (poisson_pmf (real n)) {n..n + w}"
+  by (rule empty_lower_tail[OF assms])
+
+theorem empty_registers_lower_halfline:
+  fixes s q :: real
+  assumes "0 \<le> s"
+  shows "measure_pmf.prob \<Omega> {\<omega>. real (empty_registers \<omega>) \<le> real m * q}
+       \<le> exp (s * (real m * (q - exp (- lam)))) * (empty_mgf lam 0 (- s))^m
+         / measure_pmf.prob (poisson_pmf (real n)) {n..}"
+  by (rule empty_lower_tail_halfline[OF assms])
 
 text \<open>Corollary 4.\<close>
 
