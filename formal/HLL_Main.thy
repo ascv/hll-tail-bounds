@@ -10,7 +10,8 @@ text \<open>
   For the raw estimator, the theory \<open>HLL_Corollaries\<close> proves Lemma 6, the
   numerical part of Corollary 1 and Corollary 2 of the paper under the
   hypothesis \<open>dyadic_sum_bounds\<close>, and the theory \<open>HLL_Lemma5\<close> proves that
-  hypothesis; here the two are combined. For Ertl's estimator the
+  hypothesis; here the two are combined. The second part of Corollary 1
+  is that of the theory \<open>HLL_Constants_Limit\<close>. For Ertl's estimator the
   statements are those of the theories \<open>HLL_Ertl\<close>, \<open>HLL_Ertl_Bounds\<close>,
   \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Uniform\<close>, \<open>HLL_Ertl_Under\<close> and
   \<open>HLL_Finite_Width\<close>, and for linear counting those of the theory
@@ -18,8 +19,8 @@ text \<open>
 \<close>
 
 theory HLL_Main
-  imports HLL_Corollaries HLL_Lemma5 HLL_Ertl_Uniform HLL_Ertl_Under
-    HLL_Linear_Counting HLL_Finite_Width
+  imports HLL_Corollaries HLL_Lemma5 HLL_Constants_Limit HLL_Ertl_Uniform
+    HLL_Ertl_Under HLL_Linear_Counting HLL_Finite_Width
 begin
 
 context hll
@@ -51,6 +52,18 @@ theorem centre_ratio_64:
   shows "1 - 1.08 / real m - 3 / 10^4 \<le> centre (alpha_std m) / real n"
     and "centre (alpha_std m) / real n \<le> 1 + 2.6 / 10^4"
   by (rule centre_ratio_bounds[OF dyadic_sum_bounds_holds assms])+
+
+text \<open>
+  Corollary 1, second part, in an explicit form: the two inequalities
+  hold at every load \<open>n / m \<ge> 2 \<cdot> 10\<^sup>7\<close> with \<open>m \<ge> 16\<close>. The statement with
+  upper limits is \<open>raw_constants_at_large_loads\<close> at the end of this theory.
+\<close>
+
+theorem constants_at_large_load:
+  assumes "16 \<le> m" "2 * 10^7 * m \<le> n"
+  shows "\<bar>2 * ln 2 * mu - 1\<bar> \<le> 1 / 10^5"
+    and "\<bar>beta2 / (3 * ln 2 - 1) - 1\<bar> \<le> 3 / 10^4"
+  by (rule constants_large_load[OF assms])+
 
 text \<open>Corollary 2: the raw estimator with the standard constant, about \<open>n\<close>.\<close>
 
@@ -416,5 +429,24 @@ theorem uniform_constants:
     and "8 \<le> l \<Longrightarrow> beta_E2 l \<le> 1.0798"
   by (rule beta_f2_le kappa_f_le_ratio kappa_f_le beta_E2_le_5 kappa_E_le_5 beta_E2_le_8,
       assumption)+
+
+
+subsection \<open>The constants of the raw estimator at large loads\<close>
+
+text \<open>
+  Corollary 1, second part: along every sequence of pairs \<open>(n, m)\<close> with
+  \<open>m \<ge> 16\<close> and \<open>n / m \<rightarrow> \<infinity>\<close>, the upper limits of \<open>\<bar>2 ln 2 \<cdot> \<mu> - 1\<bar>\<close> and of
+  \<open>\<bar>\<beta>\<^sup>2 / (3 ln 2 - 1) - 1\<bar>\<close> are at most \<open>10\<^sup>-\<^sup>5\<close> and \<open>3 \<cdot> 10\<^sup>-\<^sup>4\<close>. Here
+  \<open>hll.mu n m\<close> and \<open>hll.beta2 n m\<close> are the constants \<open>\<mu>\<close> and \<open>\<beta>\<^sup>2\<close> of the model
+  with \<open>n\<close> items and \<open>m\<close> registers.
+\<close>
+
+theorem raw_constants_at_large_loads:
+  fixes N M :: "nat \<Rightarrow> nat"
+  assumes "\<And>k. 16 \<le> M k"
+    and "filterlim (\<lambda>k. real (N k) / real (M k)) at_top sequentially"
+  shows "limsup (\<lambda>k. ereal \<bar>2 * ln 2 * hll.mu (N k) (M k) - 1\<bar>) \<le> ereal (1 / 10^5)"
+    and "limsup (\<lambda>k. ereal \<bar>hll.beta2 (N k) (M k) / (3 * ln 2 - 1) - 1\<bar>) \<le> ereal (3 / 10^4)"
+  by (rule raw_constants_limsup[OF assms])+
 
 end

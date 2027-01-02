@@ -9,7 +9,8 @@ text \<open>
   (Lemma 5 of the paper). In this theory they enter as the hypothesis
   \<open>dyadic_sum_bounds\<close> of each result; the theory \<open>HLL_Lemma5\<close> proves
   that hypothesis, and the theory \<open>HLL_Main\<close> states the results without
-  it. The asymptotic second part of Corollary 1 is not formalised.
+  it. The asymptotic second part of Corollary 1 is proved in the theory
+  \<open>HLL_Constants_Limit\<close>.
 \<close>
 
 theory HLL_Corollaries
