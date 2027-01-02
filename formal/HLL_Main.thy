@@ -12,11 +12,14 @@ text \<open>
   hypothesis \<open>dyadic_sum_bounds\<close>, and the theory \<open>HLL_Lemma5\<close> proves that
   hypothesis; here the two are combined. For Ertl's estimator the
   statements are those of the theories \<open>HLL_Ertl\<close>, \<open>HLL_Ertl_Bounds\<close>,
-  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Uniform\<close> and \<open>HLL_Ertl_Under\<close>.
+  \<open>HLL_Window\<close>, \<open>HLL_Ertl_Adjusted\<close>, \<open>HLL_Ertl_Uniform\<close>, \<open>HLL_Ertl_Under\<close> and
+  \<open>HLL_Finite_Width\<close>, and for linear counting those of the theory
+  \<open>HLL_Linear_Counting\<close>.
 \<close>
 
 theory HLL_Main
   imports HLL_Corollaries HLL_Lemma5 HLL_Ertl_Uniform HLL_Ertl_Under
+    HLL_Linear_Counting HLL_Finite_Width
 begin
 
 context hll
@@ -70,6 +73,59 @@ theorem original_estimator_about_n:
   shows "measure_pmf.prob \<Omega> {\<omega>. \<epsilon> * real n \<le> \<bar>original_est (alpha_std m) \<omega> - real n\<bar>}
        \<le> 2 * exp (- (real m * (\<epsilon> - b)^2 / (2.2 * (1 + 1.2 * \<epsilon>)^2)))"
   by (rule original_estimator_two_sided[OF dyadic_sum_bounds_holds assms])
+
+
+subsection \<open>Linear counting\<close>
+
+text \<open>
+  Lemma 11 (a): the number of empty registers, with \<open>p\<^sub>0 = (1 - 1/m)\<^sup>n\<close> and
+  the relative entropy \<open>kl_bern q p = q ln (q / p) + (1 - q) ln ((1 - q) / (1 - p))\<close>.
+\<close>
+
+theorem empty_registers_entropy:
+  fixes q :: real
+  assumes "2 \<le> m"
+  shows "p_empty \<le> q \<Longrightarrow> q \<le> 1 \<Longrightarrow>
+           measure_pmf.prob \<Omega> {\<omega>. real m * q \<le> real (empty_registers \<omega>)}
+             \<le> exp (- (real m * kl_bern q p_empty))"
+    and "0 \<le> q \<Longrightarrow> q \<le> p_empty \<Longrightarrow>
+           measure_pmf.prob \<Omega> {\<omega>. real (empty_registers \<omega>) \<le> real m * q}
+             \<le> exp (- (real m * kl_bern q p_empty))"
+  by (rule empty_registers_kl_upper[OF assms], assumption+)
+     (rule empty_registers_kl_lower[OF assms], assumption+)
+
+text \<open>
+  Theorem 3. The estimate \<open>lc_est\<close> is \<open>m ln (m / C\<^sub>0)\<close>, and \<open>\<infinity>\<close> when no
+  register is empty. The second bound needs only its condition, not
+  \<open>0 < \<epsilon> \<le> 1\<close>.
+\<close>
+
+theorem linear_counting_underestimation:
+  fixes \<epsilon> :: real
+  assumes "2 \<le> m" "0 < \<epsilon>" "\<epsilon> \<le> 1"
+  shows "measure_pmf.prob \<Omega> {\<omega>. lc_est \<omega> \<le> ereal ((1 - \<epsilon>) * real n)}
+       \<le> exp (- (real m * kl_bern (exp (- ((1 - \<epsilon>) * lam))) p_empty))"
+  by (rule linear_counting_lower_tail[OF assms])
+
+theorem linear_counting_overestimation:
+  fixes \<epsilon> :: real
+  assumes "2 \<le> m" "exp (- ((1 + \<epsilon>) * lam)) < p_empty"
+  shows "measure_pmf.prob \<Omega> {\<omega>. ereal ((1 + \<epsilon>) * real n) \<le> lc_est \<omega>}
+       \<le> exp (- (real m * kl_bern (exp (- ((1 + \<epsilon>) * lam))) p_empty))"
+  by (rule linear_counting_upper_tail[OF assms])
+
+text \<open>
+  The last two sentences of Theorem 3: the first event is empty for
+  \<open>\<epsilon> > 1\<close>, and the condition of the second bound holds for
+  \<open>\<epsilon> \<ge> 1 / (m - 1)\<close>.
+\<close>
+
+theorem linear_counting_remarks:
+  fixes \<epsilon> :: real
+  shows "1 < \<epsilon> \<Longrightarrow> {\<omega>. lc_est \<omega> \<le> ereal ((1 - \<epsilon>) * real n)} = {}"
+    and "2 \<le> m \<Longrightarrow> 1 / (real m - 1) \<le> \<epsilon> \<Longrightarrow> exp (- ((1 + \<epsilon>) * lam)) < p_empty"
+  by (rule linear_counting_lower_empty, assumption)
+     (rule linear_counting_condition, assumption+)
 
 
 subsection \<open>Ertl's estimator\<close>
@@ -293,6 +349,51 @@ theorem ertl_estimator_about_n:
   shows "measure_pmf.prob \<Omega> {\<omega>. \<epsilon> * real n \<le> \<bar>ertl_est \<omega> - real n\<bar>}
        \<le> 5 * exp (- (real m * (\<epsilon> - b)^2 / (2.2 * (1 + 1.45 * \<epsilon>)^2)))"
   by (rule ertl_two_sided[OF assms])
+
+text \<open>
+  Proposition 1: registers of finite width. The capped registers hold
+  \<open>min (M\<^sub>j, q + 1)\<close>; \<open>ertl_Dq q\<close> is the denominator of the estimator for
+  them, \<open>ertl_rec_q q = D\<^sub>q / (\<alpha>\<^sub>\<infinity> m\<^sup>2)\<close> the reciprocal of the estimate, and
+  \<open>ccount q (q + 1)\<close> the number of registers at the cap. The bound holds for
+  every outcome \<open>\<omega>\<close>.
+\<close>
+
+theorem finite_width:
+  shows "\<bar>ertl_Dq q \<omega> - ertl_D \<omega>\<bar> \<le> real (ccount q (Suc q) \<omega>) * (1/2)^(Suc q)"
+    and "\<bar>ertl_rec_q q \<omega> - 1 / ertl_est \<omega>\<bar> \<le> 1 / (alpha_inf * real m * 2^(Suc q))"
+  by (rule finite_width_denominator finite_width_reciprocal)+
+
+text \<open>
+  The denominator \<open>D\<^sub>q\<close> vanishes exactly when every register has reached
+  the cap, and the two inclusions that follow the proposition in the
+  paper, for the estimate \<open>ertl_est_q\<close> with values in the extended reals.
+\<close>
+
+theorem finite_width_thresholds:
+  fixes y d :: real
+  assumes "\<omega> \<in> set_pmf \<Omega>"
+  shows "ertl_Dq q \<omega> = 0 \<longleftrightarrow> (\<forall>j<m. q < reg j \<omega>)"
+    and "0 < y \<Longrightarrow> d = 1 / (alpha_inf * real m * 2^(Suc q)) \<Longrightarrow> ereal y \<le> ertl_est_q q \<omega>
+           \<Longrightarrow> y / (1 + y * d) \<le> ertl_est \<omega>"
+    and "0 < y \<Longrightarrow> d = 1 / (alpha_inf * real m * 2^(Suc q)) \<Longrightarrow> y * d < 1
+           \<Longrightarrow> ertl_est_q q \<omega> \<le> ereal y \<Longrightarrow> ertl_est \<omega> \<le> y / (1 - y * d)"
+  by (rule ertl_Dq_zero_iff[OF assms])
+     (rule finite_width_ge[OF assms], assumption+,
+      rule finite_width_le[OF assms], assumption+)
+
+text \<open>
+  Remark ``Finite hash width'': for every set \<open>E\<close> of register vectors, the
+  capped registers \<open>creg q j = min (M\<^sub>j, q + 1)\<close> lie in \<open>E\<close> with probability
+  at most that for the uncapped registers plus \<open>n 2\<^sup>-\<^sup>(\<^sup>q\<^sup>+\<^sup>1\<^sup>)\<close>. So each
+  bound above for an estimator that is a function of the registers holds
+  for capped registers after \<open>n 2\<^sup>-\<^sup>(\<^sup>q\<^sup>+\<^sup>1\<^sup>)\<close> is added.
+\<close>
+
+theorem finite_hash_width:
+  fixes E :: "(nat \<Rightarrow> nat) set"
+  shows "measure_pmf.prob \<Omega> {\<omega>. (\<lambda>j. creg q j \<omega>) \<in> E}
+       \<le> measure_pmf.prob \<Omega> {\<omega>. (\<lambda>j. reg j \<omega>) \<in> E} + real n * (1/2)^(Suc q)"
+  by (rule capped_event_bound)
 
 end
 
