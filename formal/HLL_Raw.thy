@@ -61,6 +61,22 @@ lemma mu_eq: "R.mu = mu" by (simp add: R.mu_def mu_def)
 lemma sigma2_eq: "R.var = sigma2" by (simp add: R.var_def sigma2_def R.mu_def)
 lemma c_eq: "R.c = c" by (simp add: R.c_def c_def mu_eq sigma2_eq)
 
+text \<open>
+  The second sentence of Lemma 3 of the paper: the rescaled weight of a
+  register has mean at most \<open>1\<close> and second moment at most \<open>2\<close>.
+\<close>
+
+lemma Y_moment_bounds:
+  assumes "j < m"
+  shows "measure_pmf.expectation \<Omega> (Y j) \<le> 1"
+    and "measure_pmf.expectation \<Omega> (\<lambda>\<omega>. (Y j \<omega>)^2) \<le> 2"
+proof -
+  interpret S: one_summand \<Omega> "Y j" lam by (rule summand)
+  note d = Y_exp_dominated[OF assms]
+  show "measure_pmf.expectation \<Omega> (Y j) \<le> 1" using S.mu_le_1[OF d] by (simp add: S.mu_def)
+  show "measure_pmf.expectation \<Omega> (\<lambda>\<omega>. (Y j \<omega>)^2) \<le> 2" by (rule S.second_moment_le_2[OF d])
+qed
+
 lemma mu_pos: "0 < mu"
 proof (rule ccontr)
   assume "\<not> 0 < mu"

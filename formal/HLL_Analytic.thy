@@ -455,6 +455,82 @@ proof -
 qed
 
 
+text \<open>A dominated nonnegative variable has second moment at most two.\<close>
+
+lemma exp_dominated_second_moment_le_2:
+  fixes Y :: "'a \<Rightarrow> real"
+  assumes dom: "exp_dominated p Y"
+    and nonneg: "\<And>\<omega>. \<omega> \<in> set_pmf p \<Longrightarrow> 0 \<le> Y \<omega>"
+  shows "(\<integral>\<^sup>+\<omega>. ennreal ((Y \<omega>)^2) \<partial>measure_pmf p) \<le> 2"
+proof -
+  have ftc: "ennreal ((max x 0)^2) = (\<integral>\<^sup>+u. ennreal (2 * u) * indicator {0..x} u \<partial>lborel)"
+    for x :: real
+  proof (cases "0 \<le> x")
+    case True
+    have "(\<integral>\<^sup>+u. ennreal (2 * u) * indicator {0..x} u \<partial>lborel) = ennreal (x^2 - 0^2)"
+    proof (rule nn_integral_FTC_Icc[where F = "\<lambda>u. u^2"])
+      show "(\<lambda>u::real. 2 * u) \<in> borel_measurable borel" by measurable
+      show "((\<lambda>u. u^2) has_real_derivative 2 * u) (at u)" for u :: real
+        by (auto intro!: derivative_eq_intros)
+      show "0 \<le> 2 * u" if "u \<in> {0..x}" for u :: real using that by simp
+      show "0 \<le> x" by (rule True)
+    qed
+    thus ?thesis using True by (simp add: max_def)
+  next
+    case False
+    hence "{0..x} = {}" by simp
+    thus ?thesis using False by (simp add: max_def)
+  qed
+  have "(\<integral>\<^sup>+\<omega>. ennreal ((Y \<omega>)^2) \<partial>measure_pmf p)
+      = (\<integral>\<^sup>+\<omega>. ennreal ((max (Y \<omega>) 0)^2) \<partial>measure_pmf p)"
+    by (intro nn_integral_cong_AE) (auto simp: AE_measure_pmf_iff max_def dest: nonneg)
+  also have "\<dots> = (\<integral>\<^sup>+\<omega>. (\<integral>\<^sup>+u. ennreal (2 * u) * indicator {0..Y \<omega>} u \<partial>lborel) \<partial>measure_pmf p)"
+    by (simp only: ftc)
+  also have "\<dots> = (\<integral>\<^sup>+u. ennreal (2 * u) * indicator {0..} u
+                    * emeasure (measure_pmf p) {\<omega>\<in>space (measure_pmf p). u \<le> Y \<omega>} \<partial>lborel)"
+    by (rule measure_pmf.nn_integral_layer_cake) auto
+  also have "\<dots> \<le> (\<integral>\<^sup>+u. ennreal (2 * u * exp (-u)) * indicator {0..} u \<partial>lborel)"
+  proof (rule nn_integral_mono)
+    fix u :: real
+    show "ennreal (2 * u) * indicator {0..} u
+          * emeasure (measure_pmf p) {\<omega>\<in>space (measure_pmf p). u \<le> Y \<omega>}
+        \<le> ennreal (2 * u * exp (-u)) * indicator {0..} u"
+    proof (cases "0 \<le> u")
+      case True
+      have "measure_pmf.prob p {\<omega>. u \<le> Y \<omega>} \<le> exp (-u)"
+        using dom[unfolded exp_dominated_def, rule_format, of u] True by simp
+      hence "emeasure (measure_pmf p) {\<omega>. u \<le> Y \<omega>} \<le> ennreal (exp (-u))"
+        by (simp add: measure_pmf.emeasure_eq_measure)
+      hence "ennreal (2 * u) * emeasure (measure_pmf p) {\<omega>. u \<le> Y \<omega>}
+          \<le> ennreal (2 * u) * ennreal (exp (-u))"
+        by (rule mult_left_mono) simp
+      also have "\<dots> = ennreal (2 * u * exp (-u))" using True by (simp add: ennreal_mult)
+      finally show ?thesis using True by simp
+    next
+      case False
+      thus ?thesis by simp
+    qed
+  qed
+  also have "\<dots> = ennreal (0 - (- 2 * (0 + 1) * exp (- 0)))"
+  proof (rule nn_integral_FTC_atLeast[where F = "\<lambda>u. - 2 * (u + 1) * exp (- u)" and a = 0 and T = 0])
+    show "(\<lambda>u::real. 2 * u * exp (- u)) \<in> borel_measurable borel" by measurable
+    show "((\<lambda>u. - 2 * (u + 1) * exp (- u)) has_real_derivative 2 * x * exp (- x)) (at x)"
+      for x :: real
+      by (auto intro!: derivative_eq_intros simp: algebra_simps)
+    show "0 \<le> 2 * x * exp (- x)" if "0 \<le> x" for x :: real using that by simp
+    have a: "((\<lambda>u::real. u^1 / exp u) \<longlongrightarrow> 0) at_top" by (rule tendsto_power_div_exp_0)
+    have b: "((\<lambda>u::real. exp (- u)) \<longlongrightarrow> 0) at_top"
+      by (rule filterlim_compose[OF exp_at_bot filterlim_uminus_at_bot_at_top])
+    have "((\<lambda>u::real. - 2 * (u^1 / exp u + exp (- u))) \<longlongrightarrow> - 2 * (0 + 0)) at_top"
+      by (intro tendsto_intros a b)
+    moreover have "(\<lambda>u::real. - 2 * (u^1 / exp u + exp (- u))) = (\<lambda>u. - 2 * (u + 1) * exp (- u))"
+      by (rule ext) (simp add: exp_minus field_simps)
+    ultimately show "((\<lambda>u::real. - 2 * (u + 1) * exp (- u)) \<longlongrightarrow> 0) at_top" by simp
+  qed
+  finally show ?thesis by simp
+qed
+
+
 subsection \<open>Lemma 4: the moment generating function of one summand\<close>
 
 text \<open>
@@ -519,8 +595,10 @@ lemma var_nonneg: "0 \<le> var"
 lemma centred_mean: "measure_pmf.expectation p (\<lambda>\<omega>. Y \<omega> - mu) = 0"
   by (simp add: mu_def)
 
-text \<open>The left bound (Bennett's), with the exponent already weakened to the
-  Bernstein form \<open>var s\<^sup>2 / (2 (1 - (mu/3) s))\<close>.\<close>
+text \<open>
+  The left bound of Lemma 4 as the paper states it (Bennett's form), for
+  every \<open>s \<ge> 0\<close>.
+\<close>
 
 lemma mgf_left_bennett:
   assumes "0 \<le> s" "0 < mu"
@@ -566,6 +644,12 @@ next
   finally show ?thesis .
 qed
 
+text \<open>
+  The same bound with the exponent weakened to the Bernstein form
+  \<open>var s\<^sup>2 / (2 (1 - (mu/3) s))\<close>, for \<open>s mu < 3\<close>. This is the form that the proof
+  of Theorem 1 uses.
+\<close>
+
 lemma mgf_left:
   assumes "0 \<le> s" "s * mu < 3" "0 < mu"
   shows "measure_pmf.expectation p (\<lambda>\<omega>. exp (- s * (Y \<omega> - mu)))
@@ -598,6 +682,21 @@ proof -
     by (rule nn_integral_eq_integral[symmetric]) (auto simp: AE_measure_pmf_iff Y_nonneg)
   also have "\<dots> \<le> 1" by (rule exp_dominated_mean_le_1[OF assms Y_nonneg])
   finally show ?thesis by simp
+qed
+
+text \<open>Its second moment is at most two.\<close>
+
+lemma second_moment_le_2:
+  assumes "exp_dominated p Y"
+  shows "measure_pmf.expectation p (\<lambda>\<omega>. (Y \<omega>)^2) \<le> 2"
+proof -
+  have i: "integrable (measure_pmf p) (\<lambda>\<omega>. (Y \<omega>)^2)" using integrable_poly[of 0 2] by simp
+  have "ennreal (measure_pmf.expectation p (\<lambda>\<omega>. (Y \<omega>)^2))
+      = (\<integral>\<^sup>+\<omega>. ennreal ((Y \<omega>)^2) \<partial>measure_pmf p)"
+    by (rule nn_integral_eq_integral[symmetric, OF i]) simp
+  also have "\<dots> \<le> 2" by (rule exp_dominated_second_moment_le_2[OF assms Y_nonneg])
+  finally have "ennreal (measure_pmf.expectation p (\<lambda>\<omega>. (Y \<omega>)^2)) \<le> ennreal 2" by simp
+  thus ?thesis by (subst (asm) ennreal_le_iff) simp_all
 qed
 
 lemma mgf_right:

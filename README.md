@@ -83,7 +83,8 @@ axioms.
 
 The formalization covers Theorems 1 to 5, Corollaries 1 to 5 and
 Proposition 1, under the hypotheses stated in the paper, together with
-the lemmas they rest on. It does not cover:
+the lemmas they rest on. The table below notes where a lemma is stated
+less generally than in the paper. The formalization does not cover:
 
 * The two propositions on asymptotic normality (the section "Ertl's
   estimator: limit theorems"). They use a theorem of Janson that the
@@ -115,11 +116,11 @@ those used in the theory files. Most statements are made in the locale
 | Propositions 2 and 3 | not formalized | |
 | Lemma 1 | `reg_neg_assoc` | `HLL_Model` |
 | Lemma 2 | `prob_reg_le`; `moment_series` | `HLL_Model`; `HLL_Corollaries` |
-| Lemma 3 | `Y_exp_dominated` | `HLL_Model` |
-| Lemma 4 | `mgf_left`, `mgf_right` | `HLL_Analytic` |
+| Lemma 3 | `Y_exp_dominated`; the two moment bounds: `Y_moment_bounds` | `HLL_Model`; `HLL_Raw` |
+| Lemma 4 | `mgf_left_bennett`, `mgf_right` (the proofs use `mgf_left`, a weaker form of the left bound derived from it) | `HLL_Analytic` |
 | Lemma 5 | `dyadic_sum_bounds_holds` (the numerical bounds only) | `HLL_Lemma5` |
 | Lemma 6 | `moments_16` | `HLL_Main` |
-| Lemma 7 | (i), (ii): `transfer_window_up`, `transfer_window_down`; (iii): `window_probabilities`, `window_probabilities_left` | `HLL_Poisson`; `HLL_Main` |
+| Lemma 7 | (i), (ii), for events determined by the total number of items and the registers: `transfer_window_up`, `transfer_window_down`; (iii): `window_probabilities`, `window_probabilities_left` | `HLL_Poisson`; `HLL_Main` |
 | Lemma 8 | (a): `preg_cdf`, `preg_power`, `preg_exp_dominated`; (b): `correction_at_x0`; (c): `register_covariance`, `register_covariance_cases` | `HLL_Poisson`, `HLL_Poisson_Register`; `HLL_Main` |
 | Lemma 9 | `adj_moments`, `adj_mu_kappa`, `adj_var_beta`, `adj_Y_nonneg`, `adj_mu_pos` (stated for the summand minus its lower bound) | `HLL_Ertl_Adjusted` |
 | Lemma 10 | `uniform_constants` | `HLL_Main` |
@@ -146,9 +147,8 @@ formalization is under [Running](#running).
 * The formalization was written with Claude Fable 5.2 under the
   direction of the author and reviewed with OpenAI Codex, as the paper's
   proofs were. The author and these tools compared the formal statements
-  with the paper. No other person has reviewed the formalization, and it
-  has not been submitted to the Archive of Formal Proofs. It was made
-  after the paper was written, and the paper does not mention it.
+  with the paper. No other person has reviewed the formalization. It was
+  made after the paper was written, and the paper does not mention it.
 * The formal results with numerical constants (Lemmas 5, 6 and 10 and
   Corollaries 1 to 5) depend on Isabelle's code generator as well as on
   its kernel: their numerical steps are interval computations run by the
